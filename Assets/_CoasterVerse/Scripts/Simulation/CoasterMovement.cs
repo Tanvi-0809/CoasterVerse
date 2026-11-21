@@ -14,7 +14,7 @@ public class CoasterMovement : MonoBehaviour
     public float friction = 0.25f;
 
     [Header("Track Gap Testing")]
-    public bool enableTestGap = true;
+    public bool enableTestGap = false;
     public float gapDistance = 19f;
 
     [Header("Crash Settings")]
@@ -26,24 +26,48 @@ public class CoasterMovement : MonoBehaviour
     private float trackLength;
 
     private Rigidbody cartRigidbody;
+
+    private bool isRiding = false;
     private bool hasFallen = false;
     private bool hasStopped = false;
     private bool hasCrashed = false;
 
-    void Start()
+    void Awake()
     {
         cartRigidbody = GetComponent<Rigidbody>();
 
         cartRigidbody.isKinematic = true;
         cartRigidbody.useGravity = true;
+    }
 
-        currentSpeed = initialSpeed;
-        distanceTravelled = 0f;
+    void Start()
+    {
+        // Supports tracks already assigned in the Inspector.
+        if (track != null && !isRiding)
+        {
+            BeginRide();
+        }
+    }
 
+    // MEMBER 1 INTEGRATION:
+    // Call this after generating a new track.
+    public void SetTrack(SplineContainer newTrack)
+    {
+        if (newTrack == null)
+        {
+            Debug.LogError("Cannot assign a null track!");
+            return;
+        }
+
+        track = newTrack;
+        BeginRide();
+    }
+
+    public void BeginRide()
+    {
         if (track == null)
         {
-            Debug.LogError("No track assigned!");
-            enabled = false;
+            Debug.LogWarning("No track assigned to cart.");
             return;
         }
 
@@ -51,20 +75,39 @@ public class CoasterMovement : MonoBehaviour
 
         if (trackLength <= 0f)
         {
-            Debug.LogError("Track has no length!");
-            enabled = false;
+            Debug.LogWarning("Track is empty or too short.");
             return;
         }
 
+        currentSpeed = initialSpeed;
+        distanceTravelled = 0f;
+
+        isRiding = true;
+        hasFallen = false;
+        hasStopped = false;
+        hasCrashed = false;
+
+        if (cartRigidbody == null)
+            cartRigidbody = GetComponent<Rigidbody>();
+
+        cartRigidbody.isKinematic = true;
+        cartRigidbody.useGravity = true;
+
+        cartRigidbody.linearVelocity = Vector3.zero;
+        cartRigidbody.angularVelocity = Vector3.zero;
+
         UpdateCartTransform(0f);
+
+        Debug.Log("Coaster ride started!");
     }
 
     void Update()
     {
-        if (hasFallen || hasStopped || hasCrashed)
+        if (!isRiding || hasFallen || hasStopped || hasCrashed)
             return;
 
         float t = GetTrackT(distanceTravelled);
+
         Vector3 direction = track.EvaluateTangent(t);
 
         if (direction.sqrMagnitude < 0.0001f)
@@ -72,7 +115,10 @@ public class CoasterMovement : MonoBehaviour
 
         direction.Normalize();
 
+        // Gravity slows uphill and accelerates downhill.
         float gravityAcceleration = -gravity * direction.y;
+
+        // Friction opposes forward movement.
         float acceleration = gravityAcceleration - friction;
 
         currentSpeed += acceleration * Time.deltaTime;
@@ -81,14 +127,18 @@ public class CoasterMovement : MonoBehaviour
         float nextDistance =
             distanceTravelled + currentSpeed * Time.deltaTime;
 
+        // Temporary testing gap.
+        // Will eventually use Member 1's actual track gaps.
         if (enableTestGap &&
             gapDistance >= 0f &&
             gapDistance < trackLength &&
             nextDistance >= gapDistance)
         {
             distanceTravelled = gapDistance;
+
             UpdateCartTransform(distanceTravelled);
             ReleaseCart();
+
             return;
         }
 
@@ -102,7 +152,9 @@ public class CoasterMovement : MonoBehaviour
         if (distanceTravelled >= trackLength)
         {
             currentSpeed = 0f;
+            isRiding = false;
             hasStopped = true;
+
             Debug.Log("Cart reached the end of the track!");
         }
     }
@@ -140,6 +192,7 @@ public class CoasterMovement : MonoBehaviour
             return;
 
         hasFallen = true;
+        isRiding = false;
 
         float t = GetTrackT(distanceTravelled);
         Vector3 direction = track.EvaluateTangent(t);
@@ -162,19 +215,20 @@ public class CoasterMovement : MonoBehaviour
         if (!hasFallen || hasCrashed)
             return;
 
-        float impactSpeed = collision.relativeVelocity.magnitude;
+        float impactSpeed =
+            collision.relativeVelocity.magnitude;
 
         if (impactSpeed < crashSpeedThreshold)
             return;
 
         hasCrashed = true;
+        isRiding = false;
 
         Debug.Log(
             "CART CRASHED! Impact speed: " +
             impactSpeed.ToString("F2") + " m/s"
         );
 
-        // Spawn the particle effect at the impact position.
         if (crashVFX != null)
         {
             ParticleSystem effect = Instantiate(
@@ -189,7 +243,22 @@ public class CoasterMovement : MonoBehaviour
             Destroy(effect.gameObject, 3f);
         }
 
-        // Remove the cart after the crash.
         Destroy(gameObject);
+    }
+
+    // Other systems can read the cart's current state.
+    public float GetCurrentSpeed()
+    {
+        return currentSpeed;
+    }
+
+    public bool IsRiding()
+    {
+        return isRiding;
+    }
+
+    public bool HasCrashed()
+    {
+        return hasCrashed;
     }
 }

@@ -1,4 +1,5 @@
 
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Splines;
 
@@ -33,6 +34,10 @@ public class CoasterMovement : MonoBehaviour
     private Collider[] cartColliders;
     private Renderer[] cartRenderers;
 
+    // Gap positions supplied by Member 1's track builder.
+    private readonly List<float> trackGapDistances =
+        new List<float>();
+
     private bool isRiding = false;
     private bool isPaused = false;
     private bool hasFallen = false;
@@ -62,7 +67,7 @@ public class CoasterMovement : MonoBehaviour
         }
     }
 
-    // Member 1 can supply a dynamically generated track.
+    // MEMBER 1: Assign a generated spline.
     public void SetTrack(SplineContainer newTrack)
     {
         if (newTrack == null)
@@ -72,10 +77,49 @@ public class CoasterMovement : MonoBehaviour
         }
 
         track = newTrack;
+
+        // Old gaps belong to the old track.
+        ClearTrackGaps();
+
         PrepareRide();
 
         if (autoStart)
             StartRide();
+    }
+
+    // MEMBER 1: Supply real gap positions in metres.
+    // Call this AFTER SetTrack().
+    public void SetTrackGaps(IEnumerable<float> gapDistances)
+    {
+        trackGapDistances.Clear();
+
+        if (gapDistances == null)
+            return;
+
+        foreach (float gap in gapDistances)
+        {
+            if (float.IsNaN(gap) || float.IsInfinity(gap))
+                continue;
+
+            if (gap <= 0f || gap >= trackLength)
+                continue;
+
+            if (!trackGapDistances.Contains(gap))
+                trackGapDistances.Add(gap);
+        }
+
+        trackGapDistances.Sort();
+
+        Debug.Log(
+            "Track gaps assigned: " +
+            trackGapDistances.Count
+        );
+    }
+
+    // MEMBER 1: Remove gap data when rebuilding.
+    public void ClearTrackGaps()
+    {
+        trackGapDistances.Clear();
     }
 
     void PrepareRide()
@@ -93,8 +137,7 @@ public class CoasterMovement : MonoBehaviour
             return;
         }
 
-        // FIX: Clear velocities only while Rigidbody
-        // is controlled by physics, not when kinematic.
+        // Reset physics before enabling kinematic mode.
         if (!cartRigidbody.isKinematic)
         {
             cartRigidbody.linearVelocity = Vector3.zero;
@@ -118,7 +161,6 @@ public class CoasterMovement : MonoBehaviour
         hasFallen = false;
         hasStopped = false;
         hasCrashed = false;
-
         isPrepared = true;
 
         UpdateCartTransform(0f);
@@ -210,7 +252,7 @@ public class CoasterMovement : MonoBehaviour
 
         currentSpeed += gravityAcceleration * Time.deltaTime;
 
-        // Friction opposes movement in either direction.
+        // Friction opposes forward and backward motion.
         currentSpeed = Mathf.MoveTowards(
             currentSpeed,
             0f,
@@ -220,22 +262,30 @@ public class CoasterMovement : MonoBehaviour
         float nextDistance =
             distanceTravelled + currentSpeed * Time.deltaTime;
 
-        // Check all test gaps in travel direction.
-        if (enableTestGaps &&
-            (!testReverseGapsOnly || currentSpeed < 0f))
-        {
-            float crossedGap;
+        float crossedGap;
 
-            if (TryFindCrossedGap(
+        // Detect gaps supplied by Member 1.
+        if (TryFindCrossedGap(
+            trackGapDistances,
+            distanceTravelled,
+            nextDistance,
+            out crossedGap))
+        {
+            FallAtGap(crossedGap);
+            return;
+        }
+
+        // Optional manual test gaps.
+        if (enableTestGaps &&
+            (!testReverseGapsOnly || currentSpeed < 0f) &&
+            TryFindCrossedGap(
+                testGapDistances,
                 distanceTravelled,
                 nextDistance,
                 out crossedGap))
-            {
-                distanceTravelled = crossedGap;
-                UpdateCartTransform(distanceTravelled);
-                ReleaseCart();
-                return;
-            }
+        {
+            FallAtGap(crossedGap);
+            return;
         }
 
         distanceTravelled = Mathf.Clamp(
@@ -259,15 +309,16 @@ public class CoasterMovement : MonoBehaviour
         }
     }
 
+    // Shared detection for real and test gaps.
     bool TryFindCrossedGap(
+        IEnumerable<float> gaps,
         float previousDistance,
         float nextDistance,
         out float crossedGap)
     {
         crossedGap = 0f;
 
-        if (testGapDistances == null ||
-            testGapDistances.Length == 0)
+        if (gaps == null)
             return false;
 
         bool movingForward = nextDistance > previousDistance;
@@ -278,8 +329,11 @@ public class CoasterMovement : MonoBehaviour
 
         bool found = false;
 
-        foreach (float gap in testGapDistances)
+        foreach (float gap in gaps)
         {
+            if (float.IsNaN(gap) || float.IsInfinity(gap))
+                continue;
+
             if (gap <= 0f || gap >= trackLength)
                 continue;
 
@@ -300,6 +354,13 @@ public class CoasterMovement : MonoBehaviour
         }
 
         return found;
+    }
+
+    void FallAtGap(float gapDistance)
+    {
+        distanceTravelled = gapDistance;
+        UpdateCartTransform(distanceTravelled);
+        ReleaseCart();
     }
 
     void StopRide(string message)
@@ -355,6 +416,7 @@ public class CoasterMovement : MonoBehaviour
         if (direction.sqrMagnitude < 0.0001f)
             direction = track.transform.forward;
 
+        // Signed speed preserves the direction of travel.
         Vector3 releaseVelocity =
             direction.normalized * currentSpeed;
 
@@ -402,8 +464,6 @@ public class CoasterMovement : MonoBehaviour
             Destroy(effect.gameObject, 3f);
         }
 
-        // FIX: Stop physics before making the
-        // Rigidbody kinematic.
         if (!cartRigidbody.isKinematic)
         {
             cartRigidbody.linearVelocity = Vector3.zero;
@@ -412,7 +472,6 @@ public class CoasterMovement : MonoBehaviour
 
         cartRigidbody.isKinematic = true;
 
-        // Hide the cart, allowing it to restart later.
         foreach (Renderer r in cartRenderers)
             r.enabled = false;
 
@@ -420,7 +479,7 @@ public class CoasterMovement : MonoBehaviour
             c.enabled = false;
     }
 
-    // Information for Member 3's UI.
+    // Public information for Member 3's UI.
     public float GetCurrentSpeed()
     {
         return Mathf.Abs(currentSpeed);

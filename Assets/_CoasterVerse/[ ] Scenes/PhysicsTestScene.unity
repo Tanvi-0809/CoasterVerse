@@ -544,7 +544,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 704345213}
-  m_Enabled: 1
+  m_Enabled: 0
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 05e3d7b8a3f7d4803864436aa9d69e8d, type: 3}
   m_Name: 
@@ -674,10 +674,30 @@ MonoBehaviour:
           y: 0
           z: -0
           w: 0.973249
+    - Position:
+        x: 10
+        y: 0
+        z: 30
+      TangentIn:
+        x: 0
+        y: 0
+        z: -1.118034
+      TangentOut:
+        x: 0
+        y: 0
+        z: 1.118034
+      Rotation:
+        value:
+          x: -0.22626245
+          y: 0.03989617
+          z: 0.16900289
+          w: 0.95846313
     m_MetaData:
     - Mode: 0
       Tension: 0.5
     - Mode: 0
+      Tension: 0.5
+    - Mode: 2
       Tension: 0.5
     - Mode: 2
       Tension: 0.5

@@ -14,6 +14,11 @@ public class CoasterMovement : MonoBehaviour
     public float gravity = 9.81f;
     public float friction = 0.25f;
 
+    [Header("Cart Orientation")]
+    public bool smoothRotation = true;
+    public float rotationSmoothness = 12f;
+    public bool followTrackBanking = true;
+
     [Header("Simulation Controls")]
     public bool autoStart = false;
 
@@ -34,23 +39,25 @@ public class CoasterMovement : MonoBehaviour
     private Collider[] cartColliders;
     private Renderer[] cartRenderers;
 
-    // Gap positions supplied by Member 1's track builder.
     private readonly List<float> trackGapDistances =
         new List<float>();
 
-    private bool isRiding = false;
-    private bool isPaused = false;
-    private bool hasFallen = false;
-    private bool hasStopped = false;
-    private bool hasCrashed = false;
-    private bool isPrepared = false;
+    private bool isRiding;
+    private bool isPaused;
+    private bool hasFallen;
+    private bool hasStopped;
+    private bool hasCrashed;
+    private bool isPrepared;
 
     void Awake()
     {
         cartRigidbody = GetComponent<Rigidbody>();
 
-        cartColliders = GetComponentsInChildren<Collider>(true);
-        cartRenderers = GetComponentsInChildren<Renderer>(true);
+        cartColliders =
+            GetComponentsInChildren<Collider>(true);
+
+        cartRenderers =
+            GetComponentsInChildren<Renderer>(true);
 
         cartRigidbody.isKinematic = true;
         cartRigidbody.useGravity = true;
@@ -67,7 +74,7 @@ public class CoasterMovement : MonoBehaviour
         }
     }
 
-    // MEMBER 1: Assign a generated spline.
+    // Member 1: Assign the generated track.
     public void SetTrack(SplineContainer newTrack)
     {
         if (newTrack == null)
@@ -77,8 +84,6 @@ public class CoasterMovement : MonoBehaviour
         }
 
         track = newTrack;
-
-        // Old gaps belong to the old track.
         ClearTrackGaps();
 
         PrepareRide();
@@ -87,8 +92,7 @@ public class CoasterMovement : MonoBehaviour
             StartRide();
     }
 
-    // MEMBER 1: Supply real gap positions in metres.
-    // Call this AFTER SetTrack().
+    // Member 1: Assign gaps measured along the spline.
     public void SetTrackGaps(IEnumerable<float> gapDistances)
     {
         trackGapDistances.Clear();
@@ -116,7 +120,6 @@ public class CoasterMovement : MonoBehaviour
         );
     }
 
-    // MEMBER 1: Remove gap data when rebuilding.
     public void ClearTrackGaps()
     {
         trackGapDistances.Clear();
@@ -137,7 +140,7 @@ public class CoasterMovement : MonoBehaviour
             return;
         }
 
-        // Reset physics before enabling kinematic mode.
+        // Reset Rigidbody safely.
         if (!cartRigidbody.isKinematic)
         {
             cartRigidbody.linearVelocity = Vector3.zero;
@@ -161,10 +164,14 @@ public class CoasterMovement : MonoBehaviour
         hasFallen = false;
         hasStopped = false;
         hasCrashed = false;
+
         isPrepared = true;
 
-        UpdateCartTransform(0f);
+        // Snap to the correct orientation at the start.
+        UpdateCartTransform(0f, true);
     }
+
+    // SIMULATION CONTROLS
 
     [ContextMenu("Start Ride")]
     public void StartRide()
@@ -233,6 +240,8 @@ public class CoasterMovement : MonoBehaviour
         Debug.Log("Ride restarted!");
     }
 
+    // MOVEMENT AND PHYSICS
+
     void Update()
     {
         if (!isRiding || isPaused ||
@@ -247,12 +256,12 @@ public class CoasterMovement : MonoBehaviour
 
         direction.Normalize();
 
-        // Gravity along the track.
+        // Gravity acts along the slope.
         float gravityAcceleration = -gravity * direction.y;
 
         currentSpeed += gravityAcceleration * Time.deltaTime;
 
-        // Friction opposes forward and backward motion.
+        // Friction opposes either travel direction.
         currentSpeed = Mathf.MoveTowards(
             currentSpeed,
             0f,
@@ -264,7 +273,7 @@ public class CoasterMovement : MonoBehaviour
 
         float crossedGap;
 
-        // Detect gaps supplied by Member 1.
+        // Gaps supplied by Member 1.
         if (TryFindCrossedGap(
             trackGapDistances,
             distanceTravelled,
@@ -275,7 +284,7 @@ public class CoasterMovement : MonoBehaviour
             return;
         }
 
-        // Optional manual test gaps.
+        // Optional test gaps.
         if (enableTestGaps &&
             (!testReverseGapsOnly || currentSpeed < 0f) &&
             TryFindCrossedGap(
@@ -294,7 +303,7 @@ public class CoasterMovement : MonoBehaviour
             trackLength
         );
 
-        UpdateCartTransform(distanceTravelled);
+        UpdateCartTransform(distanceTravelled, false);
 
         if (distanceTravelled >= trackLength &&
             currentSpeed > 0f)
@@ -309,7 +318,6 @@ public class CoasterMovement : MonoBehaviour
         }
     }
 
-    // Shared detection for real and test gaps.
     bool TryFindCrossedGap(
         IEnumerable<float> gaps,
         float previousDistance,
@@ -356,13 +364,6 @@ public class CoasterMovement : MonoBehaviour
         return found;
     }
 
-    void FallAtGap(float gapDistance)
-    {
-        distanceTravelled = gapDistance;
-        UpdateCartTransform(distanceTravelled);
-        ReleaseCart();
-    }
-
     void StopRide(string message)
     {
         currentSpeed = 0f;
@@ -381,25 +382,91 @@ public class CoasterMovement : MonoBehaviour
         );
     }
 
-    void UpdateCartTransform(float distance)
+    // IMPROVED POSITION AND ROTATION
+
+    void UpdateCartTransform(float distance, bool instantRotation)
     {
         float t = GetTrackT(distance);
 
         Vector3 position = track.EvaluatePosition(t);
-        Vector3 direction = track.EvaluateTangent(t);
+        Vector3 forward = track.EvaluateTangent(t);
 
         transform.position = position;
 
-        if (direction.sqrMagnitude > 0.0001f)
-        {
-            if (currentSpeed < 0f)
-                direction = -direction;
+        if (forward.sqrMagnitude < 0.0001f)
+            return;
 
-            transform.rotation = Quaternion.LookRotation(
-                direction.normalized,
-                Vector3.up
+        forward.Normalize();
+
+        // Preserve previous behavior:
+        // face the direction of travel.
+        if (currentSpeed < 0f)
+            forward = -forward;
+
+        Vector3 up = Vector3.up;
+
+        // Use the spline's authored banking orientation.
+        if (followTrackBanking)
+        {
+            Vector3 splineUp = track.EvaluateUpVector(t);
+
+            if (splineUp.sqrMagnitude > 0.0001f)
+                up = splineUp.normalized;
+        }
+
+        // Make sure up is perpendicular to forward.
+        up = Vector3.ProjectOnPlane(up, forward);
+
+        if (up.sqrMagnitude < 0.0001f)
+        {
+            up = Vector3.ProjectOnPlane(
+                Vector3.forward,
+                forward
             );
         }
+
+        if (up.sqrMagnitude < 0.0001f)
+        {
+            up = Vector3.ProjectOnPlane(
+                Vector3.right,
+                forward
+            );
+        }
+
+        up.Normalize();
+
+        Quaternion targetRotation =
+            Quaternion.LookRotation(forward, up);
+
+        if (instantRotation || !smoothRotation)
+        {
+            transform.rotation = targetRotation;
+        }
+        else
+        {
+            // Frame-rate-independent smoothing.
+            float blend = 1f - Mathf.Exp(
+                -Mathf.Max(0f, rotationSmoothness) *
+                Time.deltaTime
+            );
+
+            transform.rotation = Quaternion.Slerp(
+                transform.rotation,
+                targetRotation,
+                blend
+            );
+        }
+    }
+
+    // FALLING AND CRASHES
+
+    void FallAtGap(float gapDistance)
+    {
+        distanceTravelled = gapDistance;
+
+        UpdateCartTransform(distanceTravelled, true);
+
+        ReleaseCart();
     }
 
     void ReleaseCart()
@@ -416,7 +483,6 @@ public class CoasterMovement : MonoBehaviour
         if (direction.sqrMagnitude < 0.0001f)
             direction = track.transform.forward;
 
-        // Signed speed preserves the direction of travel.
         Vector3 releaseVelocity =
             direction.normalized * currentSpeed;
 
@@ -479,7 +545,8 @@ public class CoasterMovement : MonoBehaviour
             c.enabled = false;
     }
 
-    // Public information for Member 3's UI.
+    // PUBLIC INFORMATION FOR UI
+
     public float GetCurrentSpeed()
     {
         return Mathf.Abs(currentSpeed);

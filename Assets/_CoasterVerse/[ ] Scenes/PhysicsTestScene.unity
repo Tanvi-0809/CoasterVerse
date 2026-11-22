@@ -975,6 +975,26 @@ PrefabInstance:
       propertyPath: enableTestGap
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
+      propertyPath: enableTestGaps
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
+      propertyPath: testReverseGapsOnly
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
+      propertyPath: testGapDistances.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
+      propertyPath: 'testGapDistances.Array.data[0]'
+      value: 19
+      objectReference: {fileID: 0}
+    - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
+      propertyPath: 'testGapDistances.Array.data[1]'
+      value: 19
+      objectReference: {fileID: 0}
     - target: {fileID: 5602259647314228220, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
       propertyPath: m_LocalPosition.x
       value: 0

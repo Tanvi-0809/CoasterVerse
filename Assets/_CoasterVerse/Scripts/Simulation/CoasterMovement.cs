@@ -48,6 +48,7 @@ public class CoasterMovement : MonoBehaviour
     private bool hasStopped;
     private bool hasCrashed;
     private bool isPrepared;
+    private bool isClosedLoop;
 
     void Awake()
     {
@@ -74,7 +75,8 @@ public class CoasterMovement : MonoBehaviour
         }
     }
 
-    // Member 1: Assign the generated track.
+    // DYNAMIC TRACK INTEGRATION
+
     public void SetTrack(SplineContainer newTrack)
     {
         if (newTrack == null)
@@ -92,7 +94,6 @@ public class CoasterMovement : MonoBehaviour
             StartRide();
     }
 
-    // Member 1: Assign gaps measured along the spline.
     public void SetTrackGaps(IEnumerable<float> gapDistances)
     {
         trackGapDistances.Clear();
@@ -125,6 +126,8 @@ public class CoasterMovement : MonoBehaviour
         trackGapDistances.Clear();
     }
 
+    // PREPARE CART
+
     void PrepareRide()
     {
         isPrepared = false;
@@ -140,7 +143,9 @@ public class CoasterMovement : MonoBehaviour
             return;
         }
 
-        // Reset Rigidbody safely.
+        // Check whether the spline forms a loop.
+        isClosedLoop = track.Spline.Closed;
+
         if (!cartRigidbody.isKinematic)
         {
             cartRigidbody.linearVelocity = Vector3.zero;
@@ -167,8 +172,13 @@ public class CoasterMovement : MonoBehaviour
 
         isPrepared = true;
 
-        // Snap to the correct orientation at the start.
         UpdateCartTransform(0f, true);
+
+        Debug.Log(
+            isClosedLoop
+                ? "Closed-loop track detected!"
+                : "Open track detected!"
+        );
     }
 
     // SIMULATION CONTROLS
@@ -249,6 +259,7 @@ public class CoasterMovement : MonoBehaviour
             return;
 
         float t = GetTrackT(distanceTravelled);
+
         Vector3 direction = track.EvaluateTangent(t);
 
         if (direction.sqrMagnitude < 0.0001f)
@@ -256,12 +267,11 @@ public class CoasterMovement : MonoBehaviour
 
         direction.Normalize();
 
-        // Gravity acts along the slope.
         float gravityAcceleration = -gravity * direction.y;
 
         currentSpeed += gravityAcceleration * Time.deltaTime;
 
-        // Friction opposes either travel direction.
+        // Friction opposes movement in both directions.
         currentSpeed = Mathf.MoveTowards(
             currentSpeed,
             0f,
@@ -273,7 +283,6 @@ public class CoasterMovement : MonoBehaviour
 
         float crossedGap;
 
-        // Gaps supplied by Member 1.
         if (TryFindCrossedGap(
             trackGapDistances,
             distanceTravelled,
@@ -284,7 +293,6 @@ public class CoasterMovement : MonoBehaviour
             return;
         }
 
-        // Optional test gaps.
         if (enableTestGaps &&
             (!testReverseGapsOnly || currentSpeed < 0f) &&
             TryFindCrossedGap(
@@ -303,14 +311,31 @@ public class CoasterMovement : MonoBehaviour
             trackLength
         );
 
+        // CLOSED LOOP: One full circuit.
+        if (isClosedLoop &&
+            distanceTravelled >= trackLength &&
+            currentSpeed > 0f)
+        {
+            distanceTravelled = 0f;
+            currentSpeed = 0f;
+
+            UpdateCartTransform(0f, true);
+
+            StopRide("Closed loop completed! Cart at station.");
+            return;
+        }
+
         UpdateCartTransform(distanceTravelled, false);
 
-        if (distanceTravelled >= trackLength &&
+        // OPEN TRACK: Stop at endpoint.
+        if (!isClosedLoop &&
+            distanceTravelled >= trackLength &&
             currentSpeed > 0f)
         {
             StopRide("Cart reached the end!");
         }
 
+        // Reverse travel: Stop at starting station.
         if (distanceTravelled <= 0f &&
             currentSpeed < 0f)
         {
@@ -382,7 +407,7 @@ public class CoasterMovement : MonoBehaviour
         );
     }
 
-    // IMPROVED POSITION AND ROTATION
+    // POSITION AND ORIENTATION
 
     void UpdateCartTransform(float distance, bool instantRotation)
     {
@@ -398,14 +423,11 @@ public class CoasterMovement : MonoBehaviour
 
         forward.Normalize();
 
-        // Preserve previous behavior:
-        // face the direction of travel.
         if (currentSpeed < 0f)
             forward = -forward;
 
         Vector3 up = Vector3.up;
 
-        // Use the spline's authored banking orientation.
         if (followTrackBanking)
         {
             Vector3 splineUp = track.EvaluateUpVector(t);
@@ -414,24 +436,19 @@ public class CoasterMovement : MonoBehaviour
                 up = splineUp.normalized;
         }
 
-        // Make sure up is perpendicular to forward.
         up = Vector3.ProjectOnPlane(up, forward);
 
         if (up.sqrMagnitude < 0.0001f)
-        {
             up = Vector3.ProjectOnPlane(
                 Vector3.forward,
                 forward
             );
-        }
 
         if (up.sqrMagnitude < 0.0001f)
-        {
             up = Vector3.ProjectOnPlane(
                 Vector3.right,
                 forward
             );
-        }
 
         up.Normalize();
 
@@ -444,7 +461,6 @@ public class CoasterMovement : MonoBehaviour
         }
         else
         {
-            // Frame-rate-independent smoothing.
             float blend = 1f - Mathf.Exp(
                 -Mathf.Max(0f, rotationSmoothness) *
                 Time.deltaTime
@@ -458,7 +474,7 @@ public class CoasterMovement : MonoBehaviour
         }
     }
 
-    // FALLING AND CRASHES
+    // GAPS AND FALLING
 
     void FallAtGap(float gapDistance)
     {
@@ -496,6 +512,8 @@ public class CoasterMovement : MonoBehaviour
                 : "Cart fell through a backward gap!"
         );
     }
+
+    // CRASH DETECTION
 
     void OnCollisionEnter(Collision collision)
     {
@@ -545,7 +563,7 @@ public class CoasterMovement : MonoBehaviour
             c.enabled = false;
     }
 
-    // PUBLIC INFORMATION FOR UI
+    // PUBLIC METHODS FOR UI
 
     public float GetCurrentSpeed()
     {
@@ -570,5 +588,10 @@ public class CoasterMovement : MonoBehaviour
     public bool HasCrashed()
     {
         return hasCrashed;
+    }
+
+    public bool IsClosedLoop()
+    {
+        return isClosedLoop;
     }
 }

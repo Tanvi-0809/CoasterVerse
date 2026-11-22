@@ -42,6 +42,10 @@ public class CoasterMovement : MonoBehaviour
     private readonly List<float> trackGapDistances =
         new List<float>();
 
+    // Store falling velocity when the game is paused.
+    private Vector3 savedFallVelocity;
+    private Vector3 savedAngularVelocity;
+
     private bool isRiding;
     private bool isPaused;
     private bool hasFallen;
@@ -126,7 +130,7 @@ public class CoasterMovement : MonoBehaviour
         trackGapDistances.Clear();
     }
 
-    // PREPARE CART
+    // PREPARE AND RESET CART
 
     void PrepareRide()
     {
@@ -143,9 +147,9 @@ public class CoasterMovement : MonoBehaviour
             return;
         }
 
-        // Check whether the spline forms a loop.
         isClosedLoop = track.Spline.Closed;
 
+        // Reset dynamic physics before becoming kinematic.
         if (!cartRigidbody.isKinematic)
         {
             cartRigidbody.linearVelocity = Vector3.zero;
@@ -163,6 +167,9 @@ public class CoasterMovement : MonoBehaviour
 
         distanceTravelled = 0f;
         currentSpeed = initialSpeed;
+
+        savedFallVelocity = Vector3.zero;
+        savedAngularVelocity = Vector3.zero;
 
         isRiding = false;
         isPaused = false;
@@ -199,7 +206,12 @@ public class CoasterMovement : MonoBehaviour
         }
 
         if (isRiding)
+        {
+            if (isPaused)
+                ResumeRide();
+
             return;
+        }
 
         if (!isPrepared)
             PrepareRide();
@@ -213,24 +225,68 @@ public class CoasterMovement : MonoBehaviour
         Debug.Log("Ride started!");
     }
 
+    // PAUSE ON TRACK OR WHILE FALLING
+
     [ContextMenu("Pause Ride")]
     public void PauseRide()
     {
-        if (!isRiding || isPaused)
+        if (isPaused || hasCrashed || hasStopped)
+            return;
+
+        if (!isRiding && !hasFallen)
             return;
 
         isPaused = true;
-        Debug.Log("Ride paused!");
+
+        if (hasFallen && !cartRigidbody.isKinematic)
+        {
+            // Save the current momentum.
+            savedFallVelocity =
+                cartRigidbody.linearVelocity;
+
+            savedAngularVelocity =
+                cartRigidbody.angularVelocity;
+
+            // Freeze the cart in mid-air.
+            cartRigidbody.isKinematic = true;
+
+            Debug.Log("Cart paused while falling!");
+        }
+        else
+        {
+            Debug.Log("Ride paused on track!");
+        }
     }
+
+    // RESUME ON TRACK OR WHILE FALLING
 
     [ContextMenu("Resume Ride")]
     public void ResumeRide()
     {
-        if (!isRiding || !isPaused)
+        if (!isPaused || hasCrashed || hasStopped)
             return;
 
+        if (hasFallen)
+        {
+            // Restore physics simulation.
+            cartRigidbody.isKinematic = false;
+            cartRigidbody.useGravity = true;
+
+            // Restore the saved momentum.
+            cartRigidbody.linearVelocity =
+                savedFallVelocity;
+
+            cartRigidbody.angularVelocity =
+                savedAngularVelocity;
+
+            Debug.Log("Cart resumed falling!");
+        }
+        else
+        {
+            Debug.Log("Ride resumed on track!");
+        }
+
         isPaused = false;
-        Debug.Log("Ride resumed!");
     }
 
     [ContextMenu("Restart Ride")]
@@ -250,7 +306,7 @@ public class CoasterMovement : MonoBehaviour
         Debug.Log("Ride restarted!");
     }
 
-    // MOVEMENT AND PHYSICS
+    // SPLINE MOVEMENT AND GRAVITY
 
     void Update()
     {
@@ -259,7 +315,6 @@ public class CoasterMovement : MonoBehaviour
             return;
 
         float t = GetTrackT(distanceTravelled);
-
         Vector3 direction = track.EvaluateTangent(t);
 
         if (direction.sqrMagnitude < 0.0001f)
@@ -267,11 +322,12 @@ public class CoasterMovement : MonoBehaviour
 
         direction.Normalize();
 
-        float gravityAcceleration = -gravity * direction.y;
+        float gravityAcceleration =
+            -gravity * direction.y;
 
-        currentSpeed += gravityAcceleration * Time.deltaTime;
+        currentSpeed +=
+            gravityAcceleration * Time.deltaTime;
 
-        // Friction opposes movement in both directions.
         currentSpeed = Mathf.MoveTowards(
             currentSpeed,
             0f,
@@ -279,10 +335,12 @@ public class CoasterMovement : MonoBehaviour
         );
 
         float nextDistance =
-            distanceTravelled + currentSpeed * Time.deltaTime;
+            distanceTravelled +
+            currentSpeed * Time.deltaTime;
 
         float crossedGap;
 
+        // Real gaps provided by Member 1.
         if (TryFindCrossedGap(
             trackGapDistances,
             distanceTravelled,
@@ -293,6 +351,7 @@ public class CoasterMovement : MonoBehaviour
             return;
         }
 
+        // Manual gaps for testing.
         if (enableTestGaps &&
             (!testReverseGapsOnly || currentSpeed < 0f) &&
             TryFindCrossedGap(
@@ -311,7 +370,7 @@ public class CoasterMovement : MonoBehaviour
             trackLength
         );
 
-        // CLOSED LOOP: One full circuit.
+        // Stop at station after one closed-loop circuit.
         if (isClosedLoop &&
             distanceTravelled >= trackLength &&
             currentSpeed > 0f)
@@ -321,27 +380,27 @@ public class CoasterMovement : MonoBehaviour
 
             UpdateCartTransform(0f, true);
 
-            StopRide("Closed loop completed! Cart at station.");
+            StopRide("Closed loop completed!");
             return;
         }
 
         UpdateCartTransform(distanceTravelled, false);
 
-        // OPEN TRACK: Stop at endpoint.
         if (!isClosedLoop &&
             distanceTravelled >= trackLength &&
             currentSpeed > 0f)
         {
-            StopRide("Cart reached the end!");
+            StopRide("Cart reached the endpoint!");
         }
 
-        // Reverse travel: Stop at starting station.
         if (distanceTravelled <= 0f &&
             currentSpeed < 0f)
         {
-            StopRide("Cart rolled back to the start!");
+            StopRide("Cart rolled back to start!");
         }
     }
+
+    // GAP DETECTION
 
     bool TryFindCrossedGap(
         IEnumerable<float> gaps,
@@ -354,8 +413,11 @@ public class CoasterMovement : MonoBehaviour
         if (gaps == null)
             return false;
 
-        bool movingForward = nextDistance > previousDistance;
-        bool movingBackward = nextDistance < previousDistance;
+        bool movingForward =
+            nextDistance > previousDistance;
+
+        bool movingBackward =
+            nextDistance < previousDistance;
 
         if (!movingForward && !movingBackward)
             return false;
@@ -371,8 +433,10 @@ public class CoasterMovement : MonoBehaviour
                 continue;
 
             bool crossed = movingForward
-                ? previousDistance < gap && nextDistance >= gap
-                : previousDistance > gap && nextDistance <= gap;
+                ? previousDistance < gap &&
+                  nextDistance >= gap
+                : previousDistance > gap &&
+                  nextDistance <= gap;
 
             if (!crossed)
                 continue;
@@ -407,9 +471,11 @@ public class CoasterMovement : MonoBehaviour
         );
     }
 
-    // POSITION AND ORIENTATION
+    // CART POSITION AND BANKING
 
-    void UpdateCartTransform(float distance, bool instantRotation)
+    void UpdateCartTransform(
+        float distance,
+        bool instantRotation)
     {
         float t = GetTrackT(distance);
 
@@ -439,16 +505,20 @@ public class CoasterMovement : MonoBehaviour
         up = Vector3.ProjectOnPlane(up, forward);
 
         if (up.sqrMagnitude < 0.0001f)
+        {
             up = Vector3.ProjectOnPlane(
                 Vector3.forward,
                 forward
             );
+        }
 
         if (up.sqrMagnitude < 0.0001f)
+        {
             up = Vector3.ProjectOnPlane(
                 Vector3.right,
                 forward
             );
+        }
 
         up.Normalize();
 
@@ -474,7 +544,7 @@ public class CoasterMovement : MonoBehaviour
         }
     }
 
-    // GAPS AND FALLING
+    // FALLING PHYSICS
 
     void FallAtGap(float gapDistance)
     {
@@ -492,6 +562,7 @@ public class CoasterMovement : MonoBehaviour
 
         hasFallen = true;
         isRiding = false;
+        isPaused = false;
 
         float t = GetTrackT(distanceTravelled);
         Vector3 direction = track.EvaluateTangent(t);
@@ -513,11 +584,11 @@ public class CoasterMovement : MonoBehaviour
         );
     }
 
-    // CRASH DETECTION
+    // CRASH DETECTION AND EFFECTS
 
     void OnCollisionEnter(Collision collision)
     {
-        if (!hasFallen || hasCrashed)
+        if (!hasFallen || hasCrashed || isPaused)
             return;
 
         float impactSpeed =
@@ -563,7 +634,7 @@ public class CoasterMovement : MonoBehaviour
             c.enabled = false;
     }
 
-    // PUBLIC METHODS FOR UI
+    // PUBLIC METHODS FOR MEMBER 3
 
     public float GetCurrentSpeed()
     {
@@ -593,5 +664,10 @@ public class CoasterMovement : MonoBehaviour
     public bool IsClosedLoop()
     {
         return isClosedLoop;
+    }
+
+    public bool HasFallen()
+    {
+        return hasFallen;
     }
 }

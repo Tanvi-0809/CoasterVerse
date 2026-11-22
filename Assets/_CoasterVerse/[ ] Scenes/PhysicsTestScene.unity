@@ -1070,7 +1070,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
       propertyPath: 'testGapDistances.Array.data[0]'
-      value: 19
+      value: 8
       objectReference: {fileID: 0}
     - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
       propertyPath: 'testGapDistances.Array.data[1]'

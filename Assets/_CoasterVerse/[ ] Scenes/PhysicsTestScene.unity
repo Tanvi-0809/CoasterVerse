@@ -956,12 +956,24 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 1499964636}
     - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
+      propertyPath: gravity
+      value: 9.81
+      objectReference: {fileID: 0}
+    - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
       propertyPath: crashVFX
       value: 
       objectReference: {fileID: 1006241062}
     - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
+      propertyPath: autoStart
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
+      propertyPath: initialSpeed
+      value: 12
+      objectReference: {fileID: 0}
+    - target: {fileID: 5012611138779481462, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
       propertyPath: enableTestGap
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5602259647314228220, guid: 549a57f4ea021419494a78e9a40e581d, type: 3}
       propertyPath: m_LocalPosition.x

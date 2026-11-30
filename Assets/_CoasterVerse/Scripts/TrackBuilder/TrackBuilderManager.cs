@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Splines;
 
 public class TrackBuilderManager : MonoBehaviour
 {
@@ -29,8 +30,8 @@ public class TrackBuilderManager : MonoBehaviour
   private enum SnapAnchorType
   {
     None,
-    TargetEndPoint,     // Snapping preview's StartPoint onto target's free EndPoint
-    TargetStartPoint    // Snapping preview's StartPoint onto target's free StartPoint (rotated 180°)
+    TargetEndPoint,
+    TargetStartPoint
   }
 
   private int selectedPrefabIndex = 0;
@@ -40,6 +41,15 @@ public class TrackBuilderManager : MonoBehaviour
   private SnapAnchorType currentSnapAnchor = SnapAnchorType.None;
   private TrackPiece movingExistingPiece;
   private Material previewMaterial;
+
+  private TrackSupportGenerator supportGenerator;
+  private TrackSplineGenerator splineGenerator;
+
+  private void Awake()
+  {
+    supportGenerator = GetComponent<TrackSupportGenerator>();
+    splineGenerator = GetComponent<TrackSplineGenerator>();
+  }
 
   private void Start()
   {
@@ -64,7 +74,7 @@ public class TrackBuilderManager : MonoBehaviour
     previewMaterial.color = freePlaceColor;
   }
 
-  // --- PUBLIC API ---
+  // --- PUBLIC API (Used by Desktop Tester & Member 3's Quest MR System) ---
 
   public void SelectPrefab(int index)
   {
@@ -74,6 +84,7 @@ public class TrackBuilderManager : MonoBehaviour
     {
       movingExistingPiece.gameObject.SetActive(true);
       movingExistingPiece = null;
+      RefreshSupports();
     }
 
     selectedPrefabIndex = index;
@@ -113,6 +124,9 @@ public class TrackBuilderManager : MonoBehaviour
     }
   }
 
+  /// <summary>
+  /// Direct 3D pose placement overload for Member 3's Meta Quest hand/controller raycast or surface anchor.
+  /// </summary>
   public void UpdatePreviewPose(Vector3 targetPoint, Vector3 surfaceNormal)
   {
     Ray dummyRay = new Ray(targetPoint + Vector3.up * 0.5f, Vector3.down);
@@ -146,7 +160,6 @@ public class TrackBuilderManager : MonoBehaviour
 
     if (currentSnapTarget != null && currentSnapAnchor != SnapAnchorType.None)
     {
-      // Preview's physical StartPoint is always the end that snaps onto the target
       placed.startOccupant = currentSnapTarget;
 
       if (currentSnapAnchor == SnapAnchorType.TargetEndPoint)
@@ -155,14 +168,12 @@ public class TrackBuilderManager : MonoBehaviour
 
         if (!currentSnapTarget.isReversedInChain)
         {
-          // Normal forward extension: target -> placed
           currentSnapTarget.nextPiece = placed;
           placed.previousPiece = currentSnapTarget;
           placed.isReversedInChain = false;
         }
         else
         {
-          // Extending from the free end of a reversed chain: placed -> target
           placed.nextPiece = currentSnapTarget;
           currentSnapTarget.previousPiece = placed;
           placed.isReversedInChain = true;
@@ -174,14 +185,12 @@ public class TrackBuilderManager : MonoBehaviour
 
         if (!currentSnapTarget.isReversedInChain)
         {
-          // Extending outward from a normal piece's start: placed (reversed) -> target
           placed.nextPiece = currentSnapTarget;
           currentSnapTarget.previousPiece = placed;
           placed.isReversedInChain = true;
         }
         else
         {
-          // Extending forward from a reversed piece's start: target -> placed (normal)
           currentSnapTarget.nextPiece = placed;
           placed.previousPiece = currentSnapTarget;
           placed.isReversedInChain = false;
@@ -189,6 +198,7 @@ public class TrackBuilderManager : MonoBehaviour
       }
     }
 
+    RefreshSupports();
     SpawnPreview(availablePrefabs[selectedPrefabIndex]);
     return placed;
   }
@@ -200,6 +210,7 @@ public class TrackBuilderManager : MonoBehaviour
     DisconnectPiece(piece);
     movingExistingPiece = piece;
     piece.gameObject.SetActive(false);
+    RefreshSupports();
     SpawnPreview(piece);
   }
 
@@ -210,6 +221,7 @@ public class TrackBuilderManager : MonoBehaviour
     DisconnectPiece(piece);
     placedPieces.Remove(piece);
     Destroy(piece.gameObject);
+    RefreshSupports();
   }
 
   public void ClearAllPieces()
@@ -219,6 +231,35 @@ public class TrackBuilderManager : MonoBehaviour
       if (placedPieces[i] != null) Destroy(placedPieces[i].gameObject);
     }
     placedPieces.Clear();
+    RefreshSupports();
+  }
+
+  /// <summary>
+  /// Finalizes supports, builds the SplineContainer, and exposes gap distances for Member 2's cart.
+  /// </summary>
+  public SplineContainer FinalizeTrackForRide(out List<float> gapDistances)
+  {
+    RefreshSupports();
+
+    if (splineGenerator == null) splineGenerator = GetComponent<TrackSplineGenerator>();
+    if (splineGenerator != null)
+    {
+      SplineContainer container = splineGenerator.GenerateTrackSpline();
+      gapDistances = new List<float>(splineGenerator.gapStartDistances);
+      return container;
+    }
+
+    gapDistances = new List<float>();
+    return null;
+  }
+
+  public void RefreshSupports()
+  {
+    if (supportGenerator == null) supportGenerator = GetComponent<TrackSupportGenerator>();
+    if (supportGenerator != null)
+    {
+      supportGenerator.RebuildAllSupports();
+    }
   }
 
   // --- INTERNAL HELPERS ---
@@ -263,7 +304,6 @@ public class TrackBuilderManager : MonoBehaviour
     {
       if (candidate == null || candidate == movingExistingPiece) continue;
 
-      // 1. Only consider physical EndPoint if it is completely unoccupied
       if (candidate.IsEndFree)
       {
         float score = EvaluateSnapDistance(aimRay, surfaceHitPoint, hasSurfaceHit, candidate.endPoint.position);
@@ -275,7 +315,6 @@ public class TrackBuilderManager : MonoBehaviour
         }
       }
 
-      // 2. Only consider physical StartPoint if it is completely unoccupied
       if (candidate.IsStartFree)
       {
         float score = EvaluateSnapDistance(aimRay, surfaceHitPoint, hasSurfaceHit, candidate.startPoint.position);
@@ -291,14 +330,12 @@ public class TrackBuilderManager : MonoBehaviour
 
   private float EvaluateSnapDistance(Ray aimRay, Vector3 surfaceHitPoint, bool hasSurfaceHit, Vector3 connectionPos)
   {
-    // Distance from the forward half of the aiming ray to the 3D connection point
     Vector3 toPoint = connectionPos - aimRay.origin;
     float forwardDist = Vector3.Dot(toPoint, aimRay.direction.normalized);
     float rayDist = forwardDist > 0f
         ? Vector3.Cross(aimRay.direction.normalized, toPoint).magnitude
         : float.MaxValue;
 
-    // Also check horizontal (XZ) distance from cursor hit point so elevated endpoints are easy to catch
     float surfaceDist3D = hasSurfaceHit ? Vector3.Distance(surfaceHitPoint, connectionPos) : float.MaxValue;
     float surfaceDistXZ = hasSurfaceHit
         ? Vector2.Distance(new Vector2(surfaceHitPoint.x, surfaceHitPoint.z), new Vector2(connectionPos.x, connectionPos.z))

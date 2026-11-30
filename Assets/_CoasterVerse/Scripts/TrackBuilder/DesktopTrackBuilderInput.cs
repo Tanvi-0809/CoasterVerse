@@ -8,10 +8,12 @@ public class DesktopTrackBuilderInput : MonoBehaviour
   public Camera targetCamera;
 
   private TrackBuilderManager builder;
+  private TrackSplineGenerator splineGenerator;
 
   private void Awake()
   {
     builder = GetComponent<TrackBuilderManager>();
+    splineGenerator = GetComponent<TrackSplineGenerator>();
     if (targetCamera == null)
     {
       targetCamera = Camera.main;
@@ -76,6 +78,12 @@ public class DesktopTrackBuilderInput : MonoBehaviour
       {
         builder.PickUpPiece(hovered);
       }
+    }
+
+    // 6. Press G to generate the Unity Spline & compute gap distances
+    if (kb.gKey.wasPressedThisFrame && splineGenerator != null)
+    {
+      splineGenerator.GenerateTrackSpline();
     }
   }
 

@@ -41,14 +41,20 @@ public class TrackBuilderManager : MonoBehaviour
   private SnapAnchorType currentSnapAnchor = SnapAnchorType.None;
   private TrackPiece movingExistingPiece;
   private Material previewMaterial;
+  private bool isBuildModeActive = true;
 
   private TrackSupportGenerator supportGenerator;
   private TrackSplineGenerator splineGenerator;
+  private TrackAppearanceCustomizer appearanceCustomizer;
+
+  public bool HasValidTrack => placedPieces.Count > 0;
+  public int PieceCount => placedPieces.Count;
 
   private void Awake()
   {
     supportGenerator = GetComponent<TrackSupportGenerator>();
     splineGenerator = GetComponent<TrackSplineGenerator>();
+    appearanceCustomizer = GetComponent<TrackAppearanceCustomizer>();
   }
 
   private void Start()
@@ -76,6 +82,31 @@ public class TrackBuilderManager : MonoBehaviour
 
   // --- PUBLIC API (Used by Desktop Tester & Member 3's Quest MR System) ---
 
+  /// <summary>
+  /// Anchors the entire track builder root onto a real-world Meta Quest table/plane pose.
+  /// </summary>
+  public void SetTrackWorldAnchor(Vector3 worldPosition, Quaternion worldRotation)
+  {
+    transform.SetPositionAndRotation(worldPosition, worldRotation);
+    RefreshSupports();
+  }
+
+  /// <summary>
+  /// Enables or disables build mode (hides the ghost preview while the coaster is riding).
+  /// </summary>
+  public void SetBuildModeActive(bool active)
+  {
+    isBuildModeActive = active;
+    if (activePreview != null)
+    {
+      activePreview.gameObject.SetActive(active);
+    }
+    else if (active && availablePrefabs.Count > 0)
+    {
+      SpawnPreview(availablePrefabs[selectedPrefabIndex]);
+    }
+  }
+
   public void SelectPrefab(int index)
   {
     if (index < 0 || index >= availablePrefabs.Count) return;
@@ -88,7 +119,10 @@ public class TrackBuilderManager : MonoBehaviour
     }
 
     selectedPrefabIndex = index;
-    SpawnPreview(availablePrefabs[selectedPrefabIndex]);
+    if (isBuildModeActive)
+    {
+      SpawnPreview(availablePrefabs[selectedPrefabIndex]);
+    }
   }
 
   public void RotatePreview(float direction = 1f)
@@ -98,7 +132,7 @@ public class TrackBuilderManager : MonoBehaviour
 
   public void UpdatePreviewPose(Ray aimRay, Vector3 surfaceHitPoint, Vector3 surfaceNormal, bool hasSurfaceHit)
   {
-    if (activePreview == null) return;
+    if (!isBuildModeActive || activePreview == null) return;
 
     FindBestSnapTarget(aimRay, surfaceHitPoint, hasSurfaceHit, out currentSnapTarget, out currentSnapAnchor);
 
@@ -124,9 +158,6 @@ public class TrackBuilderManager : MonoBehaviour
     }
   }
 
-  /// <summary>
-  /// Direct 3D pose placement overload for Member 3's Meta Quest hand/controller raycast or surface anchor.
-  /// </summary>
   public void UpdatePreviewPose(Vector3 targetPoint, Vector3 surfaceNormal)
   {
     Ray dummyRay = new Ray(targetPoint + Vector3.up * 0.5f, Vector3.down);
@@ -135,7 +166,7 @@ public class TrackBuilderManager : MonoBehaviour
 
   public TrackPiece ConfirmPlacement()
   {
-    if (activePreview == null) return null;
+    if (!isBuildModeActive || activePreview == null) return null;
 
     TrackPiece placed;
     if (movingExistingPiece != null)
@@ -198,6 +229,11 @@ public class TrackBuilderManager : MonoBehaviour
       }
     }
 
+    if (appearanceCustomizer != null)
+    {
+      appearanceCustomizer.ApplyMaterialsToPiece(placed);
+    }
+
     RefreshSupports();
     SpawnPreview(availablePrefabs[selectedPrefabIndex]);
     return placed;
@@ -205,7 +241,7 @@ public class TrackBuilderManager : MonoBehaviour
 
   public void PickUpPiece(TrackPiece piece)
   {
-    if (piece == null) return;
+    if (!isBuildModeActive || piece == null) return;
 
     DisconnectPiece(piece);
     movingExistingPiece = piece;
@@ -216,7 +252,7 @@ public class TrackBuilderManager : MonoBehaviour
 
   public void DeletePiece(TrackPiece piece)
   {
-    if (piece == null) return;
+    if (!isBuildModeActive || piece == null) return;
 
     DisconnectPiece(piece);
     placedPieces.Remove(piece);
@@ -234,9 +270,6 @@ public class TrackBuilderManager : MonoBehaviour
     RefreshSupports();
   }
 
-  /// <summary>
-  /// Finalizes supports, builds the SplineContainer, and exposes gap distances for Member 2's cart.
-  /// </summary>
   public SplineContainer FinalizeTrackForRide(out List<float> gapDistances)
   {
     RefreshSupports();
@@ -273,7 +306,7 @@ public class TrackBuilderManager : MonoBehaviour
 
     activePreview = Instantiate(template, transform);
     activePreview.name = "TrackPreview_Ghost";
-    activePreview.gameObject.SetActive(true);
+    activePreview.gameObject.SetActive(isBuildModeActive);
 
     foreach (Collider col in activePreview.GetComponentsInChildren<Collider>())
     {

@@ -8,10 +8,6 @@ using UnityEngine.Splines;
 public class TrackSplineGenerator : MonoBehaviour
 {
   [Header("Spline Settings")]
-  [Tooltip("Tangent tension for smooth curves (0.25 - 0.35 works well for 1m pieces).")]
-  [Range(0.1f, 0.5f)]
-  public float tangentScale = 0.30f;
-
   [Tooltip("Height offset above track bed centerline so the cart wheels ride on top of the rails.")]
   public float cartRideHeightOffset = 0.03f;
 
@@ -36,10 +32,6 @@ public class TrackSplineGenerator : MonoBehaviour
     splineContainer = GetComponent<SplineContainer>();
   }
 
-  /// <summary>
-  /// Builds a unified SplineContainer from all placed track pieces and computes real gap distances.
-  /// Call this right before starting Member 2's cart simulation!
-  /// </summary>
   public SplineContainer GenerateTrackSpline()
   {
     if (builder == null) builder = GetComponent<TrackBuilderManager>();
@@ -50,7 +42,6 @@ public class TrackSplineGenerator : MonoBehaviour
     isClosedLoop = false;
     totalTrackLength = 0f;
 
-    // Clear existing splines
     while (splineContainer.Splines.Count > 0)
     {
       splineContainer.RemoveSplineAt(0);
@@ -71,7 +62,6 @@ public class TrackSplineGenerator : MonoBehaviour
     {
       List<TrackPiece> chain = chains[c];
 
-      // If this is a subsequent disconnected chain, record a gap between the previous chain's end and this chain's start
       if (c > 0 && worldPoints.Count > 0)
       {
         gapStartKnotIndices.Add(worldPoints.Count - 1);
@@ -84,7 +74,6 @@ public class TrackSplineGenerator : MonoBehaviour
 
         for (int k = 0; k < piecePts.Count; k++)
         {
-          // Avoid duplicating the exact shared joint point between two snapped pieces
           if (worldPoints.Count > 0 && Vector3.Distance(worldPoints[worldPoints.Count - 1], piecePts[k]) < 0.005f)
           {
             continue;
@@ -100,14 +89,12 @@ public class TrackSplineGenerator : MonoBehaviour
       return splineContainer;
     }
 
-    // Check if the final point loops back onto the very first point
     if (chains.Count == 1 && Vector3.Distance(worldPoints[0], worldPoints[worldPoints.Count - 1]) < 0.05f)
     {
       worldPoints.RemoveAt(worldPoints.Count - 1);
       isClosedLoop = true;
     }
 
-    // Convert world-space points into SplineContainer local-space Bezier knots
     for (int i = 0; i < worldPoints.Count; i++)
     {
       Vector3 localPos = splineContainer.transform.InverseTransformPoint(worldPoints[i]);
@@ -119,15 +106,15 @@ public class TrackSplineGenerator : MonoBehaviour
     splineContainer.AddSpline(mainSpline);
     totalTrackLength = splineContainer.CalculateLength();
 
-    // Compute exact spline distances (in meters) for each genuine gap between disconnected chains
+    // Convert knot indices directly into exact arc-length distances (meters) for Member 2's cart
     for (int g = 0; g < gapStartKnotIndices.Count; g++)
     {
       int startIdx = gapStartKnotIndices[g];
       int endIdx = startIdx + 1;
       if (endIdx < mainSpline.Count)
       {
-        float distStart = GetDistanceAtKnot(mainSpline, startIdx, totalTrackLength);
-        float distEnd = GetDistanceAtKnot(mainSpline, endIdx, totalTrackLength);
+        float distStart = SplineUtility.ConvertIndexUnit(mainSpline, startIdx, PathIndexUnit.Knot, PathIndexUnit.Distance);
+        float distEnd = SplineUtility.ConvertIndexUnit(mainSpline, endIdx, PathIndexUnit.Knot, PathIndexUnit.Distance);
         gapStartDistances.Add(distStart);
         gapRanges.Add(new Vector2(distStart, distEnd));
       }
@@ -137,15 +124,11 @@ public class TrackSplineGenerator : MonoBehaviour
     return splineContainer;
   }
 
-  /// <summary>
-  /// Groups placed pieces into connected sequences (chains) ordered from start to end.
-  /// </summary>
   private List<List<TrackPiece>> ExtractOrderedChains(List<TrackPiece> allPieces)
   {
     List<List<TrackPiece>> chains = new List<List<TrackPiece>>();
     HashSet<TrackPiece> visited = new HashSet<TrackPiece>();
 
-    // 1. Start from true chain heads (pieces with no previousPiece)
     foreach (TrackPiece piece in allPieces)
     {
       if (piece == null || visited.Contains(piece)) continue;
@@ -155,7 +138,6 @@ public class TrackSplineGenerator : MonoBehaviour
       }
     }
 
-    // 2. Catch any closed loops (where every piece has a previousPiece)
     foreach (TrackPiece piece in allPieces)
     {
       if (piece == null || visited.Contains(piece)) continue;
@@ -216,12 +198,5 @@ public class TrackSplineGenerator : MonoBehaviour
     }
 
     return pts;
-  }
-
-  private float GetDistanceAtKnot(Spline spline, int knotIndex, float totalLen)
-  {
-    if (spline.Count <= 1) return 0f;
-    float normalizedT = SplineUtility.GetNormalizedInterpolation(spline, knotIndex, PathIndexUnit.Knot);
-    return normalizedT * totalLen;
   }
 }

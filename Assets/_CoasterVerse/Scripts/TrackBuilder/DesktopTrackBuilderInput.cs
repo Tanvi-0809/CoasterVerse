@@ -9,11 +9,16 @@ public class DesktopTrackBuilderInput : MonoBehaviour
 
   private TrackBuilderManager builder;
   private TrackSplineGenerator splineGenerator;
+  private TrackAppearanceCustomizer customizer;
+  private CoasterTrackBridge bridge;
 
   private void Awake()
   {
     builder = GetComponent<TrackBuilderManager>();
     splineGenerator = GetComponent<TrackSplineGenerator>();
+    customizer = GetComponent<TrackAppearanceCustomizer>();
+    bridge = GetComponent<CoasterTrackBridge>();
+
     if (targetCamera == null)
     {
       targetCamera = Camera.main;
@@ -26,7 +31,49 @@ public class DesktopTrackBuilderInput : MonoBehaviour
     Keyboard kb = Keyboard.current;
     if (mouse == null || kb == null || targetCamera == null) return;
 
-    // 1. Switch selected track piece using number keys 1-9 and 0 (for index 9)
+    // --- RIDE & THEME SHORTCUTS ---
+
+    // Space or Enter: Build spline & start the coaster ride
+    if ((kb.spaceKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame) && bridge != null)
+    {
+      if (!bridge.IsRideMode)
+      {
+        bridge.BuildAndStartRide();
+      }
+      else
+      {
+        bridge.RestartRide();
+      }
+    }
+
+    // P: Pause / Resume ride
+    if (kb.pKey.wasPressedThisFrame && bridge != null && bridge.IsRideMode)
+    {
+      bridge.TogglePauseRide();
+    }
+
+    // R: Return from Ride Mode back to Build Mode
+    if (kb.rKey.wasPressedThisFrame && bridge != null && bridge.IsRideMode)
+    {
+      bridge.ReturnToBuildMode();
+    }
+
+    // C: Cycle track color theme
+    if (kb.cKey.wasPressedThisFrame && customizer != null)
+    {
+      customizer.CycleNextTheme();
+    }
+
+    // G: Generate spline only (for Scene view inspection)
+    if (kb.gKey.wasPressedThisFrame && splineGenerator != null)
+    {
+      splineGenerator.GenerateTrackSpline();
+    }
+
+    if (bridge != null && bridge.IsRideMode) return;
+
+    // --- BUILD MODE CONTROLS ---
+
     if (kb.digit1Key.wasPressedThisFrame) builder.SelectPrefab(0);
     if (kb.digit2Key.wasPressedThisFrame) builder.SelectPrefab(1);
     if (kb.digit3Key.wasPressedThisFrame) builder.SelectPrefab(2);
@@ -38,7 +85,6 @@ public class DesktopTrackBuilderInput : MonoBehaviour
     if (kb.digit9Key.wasPressedThisFrame) builder.SelectPrefab(8);
     if (kb.digit0Key.wasPressedThisFrame) builder.SelectPrefab(9);
 
-    // 2. Rotate preview using Q / E or mouse scroll wheel
     if (kb.qKey.wasPressedThisFrame) builder.RotatePreview(-1f);
     if (kb.eKey.wasPressedThisFrame) builder.RotatePreview(1f);
 
@@ -48,7 +94,6 @@ public class DesktopTrackBuilderInput : MonoBehaviour
       builder.RotatePreview(scrollY > 0 ? 1f : -1f);
     }
 
-    // 3. Raycast from mouse cursor onto build surface + pass ray for elevated endpoint snapping
     Vector2 mousePos = mouse.position.ReadValue();
     Ray ray = targetCamera.ScreenPointToRay(mousePos);
 
@@ -60,7 +105,6 @@ public class DesktopTrackBuilderInput : MonoBehaviour
       builder.ConfirmPlacement();
     }
 
-    // 4. Right-click or Delete/Backspace on an existing piece to delete it
     if (mouse.rightButton.wasPressedThisFrame || kb.deleteKey.wasPressedThisFrame || kb.backspaceKey.wasPressedThisFrame)
     {
       TrackPiece hovered = FindClosestPlacedPiece(ray, 0.35f);
@@ -70,7 +114,6 @@ public class DesktopTrackBuilderInput : MonoBehaviour
       }
     }
 
-    // 5. Middle-click or M key to pick up and move an existing piece
     if (mouse.middleButton.wasPressedThisFrame || kb.mKey.wasPressedThisFrame)
     {
       TrackPiece hovered = FindClosestPlacedPiece(ray, 0.35f);
@@ -78,12 +121,6 @@ public class DesktopTrackBuilderInput : MonoBehaviour
       {
         builder.PickUpPiece(hovered);
       }
-    }
-
-    // 6. Press G to generate the Unity Spline & compute gap distances
-    if (kb.gKey.wasPressedThisFrame && splineGenerator != null)
-    {
-      splineGenerator.GenerateTrackSpline();
     }
   }
 

@@ -8,10 +8,13 @@ using UnityEngine.Events;
 public class MobileUIManager : MonoBehaviour
 {
     public MobileTrackInput mobileInput;
+    public MobileCameraController cameraController;
 
     private GameObject buildPanel;
     private GameObject ridePanel;
+    private GameObject clearConfirmation;
 
+    private RectTransform safeArea;
     private Text modeText;
     private Text statusText;
     private Text speedText;
@@ -19,8 +22,15 @@ public class MobileUIManager : MonoBehaviour
     private Button pauseButton;
     private Text pauseButtonText;
 
+    private Button[] trackButtons = new Button[10];
+
     private CoasterMovement cart;
     private Font uiFont;
+
+    private int selectedTrack = 0;
+
+    private Rect previousSafeArea;
+    private Vector2Int previousScreenSize;
 
     private Color panelColor =
         new Color32(20, 26, 36, 245);
@@ -48,6 +58,13 @@ public class MobileUIManager : MonoBehaviour
             return;
         }
 
+        if (cameraController == null &&
+            Camera.main != null)
+        {
+            cameraController = Camera.main
+                .GetComponent<MobileCameraController>();
+        }
+
         if (mobileInput.bridge != null &&
             mobileInput.bridge.coasterCartObject != null)
         {
@@ -61,6 +78,8 @@ public class MobileUIManager : MonoBehaviour
 
         CreateEventSystem();
         CreateUI();
+        UpdateSafeArea();
+        HighlightTrack();
 
         Debug.Log("Mobile interface created successfully.");
     }
@@ -69,6 +88,13 @@ public class MobileUIManager : MonoBehaviour
     {
         if (buildPanel == null || ridePanel == null)
             return;
+
+        if (Screen.safeArea != previousSafeArea ||
+            Screen.width != previousScreenSize.x ||
+            Screen.height != previousScreenSize.y)
+        {
+            UpdateSafeArea();
+        }
 
         bool riding = mobileInput.bridge != null &&
                       mobileInput.bridge.IsRideMode;
@@ -86,7 +112,7 @@ public class MobileUIManager : MonoBehaviour
             {
                 case MobileTrackInput.EditMode.Place:
                     statusText.text =
-                        "Tap the surface to place a track";
+                        "Tap to place | Two fingers to navigate";
                     break;
 
                 case MobileTrackInput.EditMode.Move:
@@ -105,10 +131,11 @@ public class MobileUIManager : MonoBehaviour
             bool paused = cart.IsPaused();
             bool crashed = cart.HasCrashed();
 
-            speedText.text =
-                "Speed: " +
-                cart.GetCurrentSpeed().ToString("F1") +
-                " m/s";
+            speedText.text = crashed
+                ? "Speed: 0.0 m/s"
+                : "Speed: " +
+                  cart.GetCurrentSpeed().ToString("F1") +
+                  " m/s";
 
             pauseButtonText.text =
                 paused ? "Resume" : "Pause";
@@ -118,13 +145,18 @@ public class MobileUIManager : MonoBehaviour
                 (cart.IsRiding() || cart.HasFallen());
 
             if (crashed)
-                statusText.text = "Cart crashed! Restart the ride.";
+                statusText.text =
+                    "Cart crashed! Restart the ride.";
+
             else if (paused)
                 statusText.text = "Ride paused";
+
             else if (cart.HasFallen())
                 statusText.text = "Cart falling!";
+
             else if (cart.IsRiding())
                 statusText.text = "Simulation running";
+
             else
                 statusText.text = "Ride finished";
         }
@@ -138,8 +170,38 @@ public class MobileUIManager : MonoBehaviour
                 new GameObject("MobileEventSystem");
 
             eventObject.AddComponent<EventSystem>();
-            eventObject.AddComponent<InputSystemUIInputModule>();
+
+            eventObject.AddComponent<
+                InputSystemUIInputModule>();
         }
+    }
+
+    void UpdateSafeArea()
+    {
+        if (safeArea == null)
+            return;
+
+        Rect area = Screen.safeArea;
+
+        safeArea.anchorMin = new Vector2(
+            area.xMin / Screen.width,
+            area.yMin / Screen.height
+        );
+
+        safeArea.anchorMax = new Vector2(
+            area.xMax / Screen.width,
+            area.yMax / Screen.height
+        );
+
+        safeArea.offsetMin = Vector2.zero;
+        safeArea.offsetMax = Vector2.zero;
+
+        previousSafeArea = area;
+
+        previousScreenSize = new Vector2Int(
+            Screen.width,
+            Screen.height
+        );
     }
 
     void CreateUI()
@@ -174,35 +236,21 @@ public class MobileUIManager : MonoBehaviour
         RectTransform root =
             canvasObject.GetComponent<RectTransform>();
 
-        // Safe area container.
-
         GameObject safeObject =
-            new GameObject("SafeArea", typeof(RectTransform));
+            new GameObject(
+                "SafeArea",
+                typeof(RectTransform)
+            );
 
         safeObject.transform.SetParent(root, false);
 
-        RectTransform safe =
+        safeArea =
             safeObject.GetComponent<RectTransform>();
 
-        Rect area = Screen.safeArea;
-
-        safe.anchorMin = new Vector2(
-            area.xMin / Screen.width,
-            area.yMin / Screen.height
-        );
-
-        safe.anchorMax = new Vector2(
-            area.xMax / Screen.width,
-            area.yMax / Screen.height
-        );
-
-        safe.offsetMin = Vector2.zero;
-        safe.offsetMax = Vector2.zero;
-
-        // Top header.
+        // TOP HEADER
 
         RectTransform header = CreatePanel(
-            "Header", safe,
+            "Header", safeArea,
             new Vector2(0f, 0.89f),
             new Vector2(1f, 1f),
             panelColor
@@ -211,19 +259,27 @@ public class MobileUIManager : MonoBehaviour
         CreateText(
             "COASTERVERSE", header,
             new Vector2(0.02f, 0.35f),
-            new Vector2(0.6f, 0.98f),
+            new Vector2(0.43f, 0.98f),
             38, TextAnchor.MiddleLeft
         );
 
         modeText = CreateText(
             "BUILD MODE", header,
-            new Vector2(0.70f, 0.35f),
-            new Vector2(0.98f, 0.98f),
-            30, TextAnchor.MiddleRight
+            new Vector2(0.44f, 0.35f),
+            new Vector2(0.73f, 0.98f),
+            30, TextAnchor.MiddleCenter
+        );
+
+        CreateButton(
+            "Reset Camera", header,
+            new Vector2(0.77f, 0.35f),
+            new Vector2(0.98f, 0.94f),
+            buttonColor,
+            ResetCamera
         );
 
         statusText = CreateText(
-            "Tap the surface to place a track",
+            "Tap to place | Two fingers to navigate",
             header,
             new Vector2(0.02f, 0f),
             new Vector2(0.98f, 0.38f),
@@ -233,10 +289,10 @@ public class MobileUIManager : MonoBehaviour
         statusText.color =
             new Color32(175, 192, 210, 255);
 
-        // BUILD MODE PANEL
+        // BUILD MODE
 
         RectTransform build = CreatePanel(
-            "BuildPanel", safe,
+            "BuildPanel", safeArea,
             new Vector2(0f, 0f),
             new Vector2(1f, 0.30f),
             panelColor
@@ -258,24 +314,22 @@ public class MobileUIManager : MonoBehaviour
             "Down L"
         };
 
-        // Ten track selection buttons.
-
         for (int i = 0; i < trackNames.Length; i++)
         {
             int index = i;
 
             float x = 0.01f + i * 0.098f;
 
-            CreateButton(
+            trackButtons[i] = CreateButton(
                 trackNames[i], build,
                 new Vector2(x, 0.67f),
                 new Vector2(x + 0.093f, 0.96f),
                 buttonColor,
-                () => mobileInput.SelectTrack(index)
+                () => SelectTrack(index)
             );
         }
 
-        // Editing buttons.
+        // EDITING BUTTONS
 
         string[] editNames =
         {
@@ -290,7 +344,7 @@ public class MobileUIManager : MonoBehaviour
             mobileInput.SetDeleteMode,
             mobileInput.RotateLeft,
             mobileInput.RotateRight,
-            mobileInput.ClearTrack
+            ShowClearConfirmation
         };
 
         for (int i = 0; i < editNames.Length; i++)
@@ -310,7 +364,7 @@ public class MobileUIManager : MonoBehaviour
             );
         }
 
-        // Theme selection.
+        // TRACK THEMES
 
         CreateButton(
             "Classic Steel", build,
@@ -344,10 +398,10 @@ public class MobileUIManager : MonoBehaviour
             mobileInput.StartSimulation
         );
 
-        // RIDE MODE PANEL
+        // RIDE MODE
 
         RectTransform ride = CreatePanel(
-            "RidePanel", safe,
+            "RidePanel", safeArea,
             new Vector2(0f, 0f),
             new Vector2(1f, 0.17f),
             panelColor
@@ -390,7 +444,105 @@ public class MobileUIManager : MonoBehaviour
         );
 
         ridePanel.SetActive(false);
+
+        CreateClearConfirmation();
     }
+
+    void SelectTrack(int index)
+    {
+        mobileInput.SelectTrack(index);
+        selectedTrack = index;
+        HighlightTrack();
+    }
+
+    void HighlightTrack()
+    {
+        for (int i = 0; i < trackButtons.Length; i++)
+        {
+            if (trackButtons[i] == null)
+                continue;
+
+            Image image =
+                trackButtons[i].GetComponent<Image>();
+
+            image.color = i == selectedTrack
+                ? accentColor
+                : buttonColor;
+        }
+    }
+
+    void ResetCamera()
+    {
+        if (cameraController != null)
+            cameraController.ResetCamera();
+    }
+
+    // CLEAR TRACK CONFIRMATION
+
+    void CreateClearConfirmation()
+    {
+        RectTransform overlay = CreatePanel(
+            "ClearConfirmation", safeArea,
+            Vector2.zero,
+            Vector2.one,
+            new Color(0f, 0f, 0f, 0.7f)
+        );
+
+        clearConfirmation = overlay.gameObject;
+
+        RectTransform dialog = CreatePanel(
+            "Dialog", overlay,
+            new Vector2(0.25f, 0.30f),
+            new Vector2(0.75f, 0.70f),
+            panelColor
+        );
+
+        CreateText(
+            "Clear the entire track?", dialog,
+            new Vector2(0.04f, 0.58f),
+            new Vector2(0.96f, 0.95f),
+            42, TextAnchor.MiddleCenter
+        );
+
+        CreateText(
+            "All placed track pieces will be removed.",
+            dialog,
+            new Vector2(0.05f, 0.38f),
+            new Vector2(0.95f, 0.60f),
+            28, TextAnchor.MiddleCenter
+        );
+
+        CreateButton(
+            "Cancel", dialog,
+            new Vector2(0.05f, 0.08f),
+            new Vector2(0.47f, 0.32f),
+            buttonColor,
+            () => clearConfirmation.SetActive(false)
+        );
+
+        CreateButton(
+            "Clear All", dialog,
+            new Vector2(0.53f, 0.08f),
+            new Vector2(0.95f, 0.32f),
+            redColor,
+            ConfirmClearTrack
+        );
+
+        clearConfirmation.SetActive(false);
+    }
+
+    void ShowClearConfirmation()
+    {
+        clearConfirmation.SetActive(true);
+    }
+
+    void ConfirmClearTrack()
+    {
+        mobileInput.ClearTrack();
+        clearConfirmation.SetActive(false);
+    }
+
+    // UI HELPERS
 
     RectTransform CreatePanel(
         string objectName,
@@ -400,7 +552,10 @@ public class MobileUIManager : MonoBehaviour
         Color color)
     {
         GameObject obj =
-            new GameObject(objectName, typeof(RectTransform));
+            new GameObject(
+                objectName,
+                typeof(RectTransform)
+            );
 
         obj.transform.SetParent(parent, false);
 
@@ -424,7 +579,10 @@ public class MobileUIManager : MonoBehaviour
         TextAnchor alignment)
     {
         GameObject obj =
-            new GameObject("Text", typeof(RectTransform));
+            new GameObject(
+                "Text",
+                typeof(RectTransform)
+            );
 
         obj.transform.SetParent(parent, false);
 
@@ -470,6 +628,7 @@ public class MobileUIManager : MonoBehaviour
         ColorBlock colors = button.colors;
 
         colors.normalColor = Color.white;
+
         colors.highlightedColor =
             new Color(0.85f, 0.85f, 0.85f);
 
@@ -499,6 +658,7 @@ public class MobileUIManager : MonoBehaviour
     {
         rect.anchorMin = min;
         rect.anchorMax = max;
+
         rect.offsetMin = Vector2.zero;
         rect.offsetMax = Vector2.zero;
     }

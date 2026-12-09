@@ -1026,6 +1026,7 @@ GameObject:
   - component: {fileID: 1428835196}
   - component: {fileID: 1428835195}
   - component: {fileID: 1428835198}
+  - component: {fileID: 1428835199}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -1151,6 +1152,23 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!114 &1428835199
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1428835194}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 58f0606624e854ece939074e866c09e4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::MobileCameraController
+  zoomSpeed: 0.015
+  panSpeed: 0.01
+  rotationSpeed: 0.2
+  minHeight: 1.5
+  maxHeight: 30
 --- !u!1 &1470653873
 GameObject:
   m_ObjectHideFlags: 0

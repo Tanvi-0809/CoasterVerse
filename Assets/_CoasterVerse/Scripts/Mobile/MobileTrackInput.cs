@@ -6,6 +6,7 @@ using System.Collections.Generic;
 
 public class MobileTrackInput : MonoBehaviour
 {
+    [Header("References")]
     public Camera targetCamera;
     public TrackBuilderManager builder;
     public CoasterTrackBridge bridge;
@@ -21,6 +22,11 @@ public class MobileTrackInput : MonoBehaviour
     public EditMode currentMode = EditMode.Place;
 
     private bool movingPiece = false;
+
+    // Touch and camera gesture protection
+    private bool tapPending;
+    private bool gestureBlocked;
+    private Vector2 touchStart;
 
     void Awake()
     {
@@ -43,34 +49,104 @@ public class MobileTrackInput : MonoBehaviour
             return;
 
         if (bridge != null && bridge.IsRideMode)
+        {
+            tapPending = false;
             return;
+        }
+
+        // MOBILE TOUCH INPUT
 
         Touchscreen touch = Touchscreen.current;
 
-        if (touch != null &&
-            touch.primaryTouch.press.isPressed)
+        if (touch != null)
         {
+            int activeTouches = 0;
+
+            foreach (var finger in touch.touches)
+            {
+                if (finger.press.isPressed)
+                    activeTouches++;
+            }
+
+            // Prevent placement during camera gestures.
+
+            if (activeTouches >= 2)
+            {
+                gestureBlocked = true;
+                tapPending = false;
+                return;
+            }
+
+            if (gestureBlocked)
+            {
+                if (activeTouches == 0)
+                    gestureBlocked = false;
+
+                return;
+            }
+
+            var primary = touch.primaryTouch;
+
             Vector2 position =
-                touch.primaryTouch.position.ReadValue();
+                primary.position.ReadValue();
 
-            ProcessPointer(
-                position,
-                touch.primaryTouch.press.wasPressedThisFrame
-            );
+            if (primary.press.wasPressedThisFrame)
+            {
+                touchStart = position;
+                tapPending = !IsOverUI(position);
+            }
 
+            if (primary.press.isPressed)
+            {
+                if (Vector2.Distance(
+                    touchStart, position) > 20f)
+                {
+                    tapPending = false;
+                }
+
+                if (tapPending)
+                    ProcessPointer(position, false);
+
+                return;
+            }
+
+            // Place only when a single tap is released.
+
+            if (primary.press.wasReleasedThisFrame)
+            {
+                if (tapPending &&
+                    !IsOverUI(position) &&
+                    Vector2.Distance(
+                        touchStart, position) <= 20f)
+                {
+                    ProcessPointer(position, true);
+                }
+
+                tapPending = false;
+                return;
+            }
+        }
+
+        // MOUSE INPUT FOR UNITY EDITOR
+
+        Mouse mouse = Mouse.current;
+
+        if (mouse == null)
+            return;
+
+        // Ignore camera navigation gestures.
+
+        if (mouse.middleButton.isPressed ||
+            mouse.rightButton.isPressed ||
+            Mathf.Abs(mouse.scroll.ReadValue().y) > 0.01f)
+        {
             return;
         }
 
-        // Mouse support for Unity Editor testing.
-        Mouse mouse = Mouse.current;
-
-        if (mouse != null)
-        {
-            ProcessPointer(
-                mouse.position.ReadValue(),
-                mouse.leftButton.wasPressedThisFrame
-            );
-        }
+        ProcessPointer(
+            mouse.position.ReadValue(),
+            mouse.leftButton.wasPressedThisFrame
+        );
     }
 
     void ProcessPointer(Vector2 position, bool pressed)
@@ -78,7 +154,8 @@ public class MobileTrackInput : MonoBehaviour
         if (IsOverUI(position))
             return;
 
-        Ray ray = targetCamera.ScreenPointToRay(position);
+        Ray ray =
+            targetCamera.ScreenPointToRay(position);
 
         bool hasHit = Physics.Raycast(
             ray,
@@ -86,6 +163,8 @@ public class MobileTrackInput : MonoBehaviour
             100f,
             builder.surfaceLayerMask
         );
+
+        // PLACE MODE
 
         if (currentMode == EditMode.Place)
         {
@@ -106,25 +185,35 @@ public class MobileTrackInput : MonoBehaviour
         if (!pressed)
             return;
 
+        // MOVE MODE
+
         if (currentMode == EditMode.Move)
         {
-            TrackPiece piece = FindClosestPiece(ray);
+            TrackPiece piece =
+                FindClosestPiece(ray);
 
             if (piece != null)
             {
                 builder.PickUpPiece(piece);
+
                 movingPiece = true;
                 currentMode = EditMode.Place;
             }
         }
+
+        // DELETE MODE
+
         else if (currentMode == EditMode.Delete)
         {
-            TrackPiece piece = FindClosestPiece(ray);
+            TrackPiece piece =
+                FindClosestPiece(ray);
 
             if (piece != null)
                 builder.DeletePiece(piece);
         }
     }
+
+    // PREVENT INPUT THROUGH UI
 
     bool IsOverUI(Vector2 position)
     {
@@ -145,11 +234,15 @@ public class MobileTrackInput : MonoBehaviour
         {
             if (result.module is
                 UnityEngine.UI.GraphicRaycaster)
+            {
                 return true;
+            }
         }
 
         return false;
     }
+
+    // FIND TRACK PIECE FOR MOVE OR DELETE
 
     TrackPiece FindClosestPiece(Ray ray)
     {
@@ -160,7 +253,9 @@ public class MobileTrackInput : MonoBehaviour
         {
             if (piece == null ||
                 !piece.gameObject.activeInHierarchy)
+            {
                 continue;
+            }
 
             Vector3 center =
                 piece.startPoint != null &&
@@ -169,13 +264,17 @@ public class MobileTrackInput : MonoBehaviour
                    piece.endPoint.position) * 0.5f
                 : piece.transform.position;
 
-            Vector3 offset = center - ray.origin;
+            Vector3 offset =
+                center - ray.origin;
 
             if (Vector3.Dot(ray.direction, offset) <= 0f)
                 continue;
 
             float distance =
-                Vector3.Cross(ray.direction, offset).magnitude;
+                Vector3.Cross(
+                    ray.direction,
+                    offset
+                ).magnitude;
 
             if (distance < bestDistance)
             {
@@ -189,10 +288,11 @@ public class MobileTrackInput : MonoBehaviour
 
     bool CanBuild()
     {
-        return bridge == null || !bridge.IsRideMode;
+        return builder != null &&
+               (bridge == null || !bridge.IsRideMode);
     }
 
-    // MOBILE BUILD BUTTONS
+    // TRACK SELECTION
 
     public void SelectTrack(int index)
     {
@@ -200,8 +300,11 @@ public class MobileTrackInput : MonoBehaviour
             return;
 
         currentMode = EditMode.Place;
+
         builder.SelectPrefab(index);
     }
+
+    // ROTATION BUTTONS
 
     public void RotateLeft()
     {
@@ -214,6 +317,8 @@ public class MobileTrackInput : MonoBehaviour
         if (CanBuild())
             builder.RotatePreview(1f);
     }
+
+    // EDIT MODE BUTTONS
 
     public void SetPlaceMode()
     {
@@ -233,14 +338,19 @@ public class MobileTrackInput : MonoBehaviour
             currentMode = EditMode.Delete;
     }
 
+    // CLEAR TRACK
+
     public void ClearTrack()
     {
         if (!CanBuild() || movingPiece)
             return;
 
         builder.ClearAllPieces();
+
         currentMode = EditMode.Place;
     }
+
+    // TRACK CUSTOMIZATION
 
     public void ChangeTheme()
     {
@@ -254,7 +364,7 @@ public class MobileTrackInput : MonoBehaviour
             customizer.ApplyTheme(index);
     }
 
-    // MOBILE RIDE BUTTONS
+    // START SIMULATION
 
     public void StartSimulation()
     {
@@ -266,11 +376,15 @@ public class MobileTrackInput : MonoBehaviour
         }
     }
 
+    // PAUSE AND RESUME
+
     public void PauseResume()
     {
         if (bridge != null && bridge.IsRideMode)
             bridge.TogglePauseRide();
     }
+
+    // RESTART SIMULATION
 
     public void RestartSimulation()
     {
@@ -278,11 +392,14 @@ public class MobileTrackInput : MonoBehaviour
             bridge.RestartRide();
     }
 
+    // RETURN TO BUILD MODE
+
     public void ReturnToBuild()
     {
         if (bridge != null && bridge.IsRideMode)
         {
             bridge.ReturnToBuildMode();
+
             currentMode = EditMode.Place;
         }
     }

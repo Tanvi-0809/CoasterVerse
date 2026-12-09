@@ -581,6 +581,68 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!1001 &1470697657
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 7574451072120519645, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_Name
+      value: CartCrashVFX
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 4.53963
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 1.36274
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0.7071068
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: -90
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 9062726637396737335, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+--- !u!198 &1470697658 stripped
+ParticleSystem:
+  m_CorrespondingSourceObject: {fileID: 4161982267716067108, guid: 768bc561ea1f6473daad59860ccbee08, type: 3}
+  m_PrefabInstance: {fileID: 1470697657}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1784279904
 GameObject:
   m_ObjectHideFlags: 0
@@ -707,7 +769,7 @@ GameObject:
   - component: {fileID: 2119387786}
   - component: {fileID: 2119387785}
   - component: {fileID: 2119387784}
-  - component: {fileID: 2119387783}
+  - component: {fileID: 2119387789}
   m_Layer: 0
   m_Name: TestCoasterCart
   m_TagString: Untagged
@@ -715,32 +777,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 0
---- !u!114 &2119387783
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 2119387782}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 08d8a60e45b41f245b344524191f4987, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::CoasterMovement
-  track: {fileID: 0}
-  initialSpeed: 2.5
-  gravity: 9.81
-  friction: 0.25
-  smoothRotation: 1
-  rotationSmoothness: 12
-  followTrackBanking: 1
-  autoStart: 0
-  enableTestGaps: 0
-  testGapDistances:
-  - 19
-  testReverseGapsOnly: 0
-  crashSpeedThreshold: 2
-  crashVFX: {fileID: 0}
 --- !u!54 &2119387784
 Rigidbody:
   m_ObjectHideFlags: 0
@@ -855,12 +891,38 @@ Transform:
   m_GameObject: {fileID: 2119387782}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 3.27796, y: -2.32264, z: -2.75785}
+  m_LocalPosition: {x: 2.99, y: 0.73, z: -1.02}
   m_LocalScale: {x: 0.18, y: 0.12, z: 0.28}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &2119387789
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2119387782}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 113d88674f535427fa866678cb7f0646, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CoasterMovement
+  track: {fileID: 0}
+  initialSpeed: 3
+  gravity: 9.81
+  friction: 0.25
+  smoothRotation: 1
+  rotationSmoothness: 12
+  followTrackBanking: 1
+  autoStart: 0
+  enableTestGaps: 0
+  testGapDistances:
+  - 19
+  testReverseGapsOnly: 0
+  crashSpeedThreshold: 2
+  crashVFX: {fileID: 1470697658}
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0
@@ -870,3 +932,4 @@ SceneRoots:
   - {fileID: 1784279908}
   - {fileID: 1248307545}
   - {fileID: 2119387788}
+  - {fileID: 1470697657}

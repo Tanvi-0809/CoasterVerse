@@ -33,13 +33,16 @@ public class MobileARPlacement : MonoBehaviour
     void Start()
     {
         if (raycastManager == null)
-            raycastManager = GetComponent<ARRaycastManager>();
+            raycastManager =
+                GetComponent<ARRaycastManager>();
 
         if (planeManager == null)
-            planeManager = GetComponent<ARPlaneManager>();
+            planeManager =
+                GetComponent<ARPlaneManager>();
 
         if (anchorManager == null)
-            anchorManager = GetComponent<ARAnchorManager>();
+            anchorManager =
+                GetComponent<ARAnchorManager>();
 
         if (buildRoot == null ||
             raycastManager == null ||
@@ -76,7 +79,8 @@ public class MobileARPlacement : MonoBehaviour
 
         if (planeManager != null)
         {
-            foreach (ARPlane plane in planeManager.trackables)
+            foreach (ARPlane plane in
+                planeManager.trackables)
             {
                 if (plane.alignment ==
                     PlaneAlignment.HorizontalUp)
@@ -121,7 +125,8 @@ public class MobileARPlacement : MonoBehaviour
             }
 
             if (touch.press.isPressed &&
-                Vector2.Distance(touchStart, position) > 20f)
+                Vector2.Distance(
+                    touchStart, position) > 20f)
             {
                 tapPending = false;
             }
@@ -164,10 +169,13 @@ public class MobileARPlacement : MonoBehaviour
         if (planeManager != null)
         {
             ARPlane plane =
-                planeManager.GetPlane(hits[0].trackableId);
+                planeManager.GetPlane(
+                    hits[0].trackableId
+                );
 
             if (plane == null ||
-                plane.alignment != PlaneAlignment.HorizontalUp)
+                plane.alignment !=
+                PlaneAlignment.HorizontalUp)
             {
                 return;
             }
@@ -178,7 +186,6 @@ public class MobileARPlacement : MonoBehaviour
         instructionText.text =
             "Anchoring CoasterVerse...";
 
-        // Keep the building area horizontal.
         Pose anchorPose = new Pose(
             hitPose.position,
             Quaternion.identity
@@ -204,6 +211,8 @@ public class MobileARPlacement : MonoBehaviour
             if (buildAnchor == null)
                 return;
 
+            // Attach the building area to the AR anchor.
+
             buildRoot.transform.SetParent(
                 buildAnchor.transform,
                 false
@@ -215,8 +224,18 @@ public class MobileARPlacement : MonoBehaviour
             buildRoot.transform.localRotation =
                 Quaternion.identity;
 
+            // Compensate for inherited XR Origin scale.
+            // Preserve original world-space physics size.
+
+            Vector3 anchorScale =
+                buildAnchor.transform.lossyScale;
+
             buildRoot.transform.localScale =
-                Vector3.one;
+                new Vector3(
+                    1f / anchorScale.x,
+                    1f / anchorScale.y,
+                    1f / anchorScale.z
+                );
 
             isPlaced = true;
 
@@ -229,6 +248,16 @@ public class MobileARPlacement : MonoBehaviour
 
             Debug.Log(
                 "CoasterVerse AR placement successful!"
+            );
+
+            Debug.Log(
+                "AR anchor scale: " +
+                anchorScale
+            );
+
+            Debug.Log(
+                "Building area world scale: " +
+                buildRoot.transform.lossyScale
             );
         }
         catch (System.Exception error)
@@ -288,7 +317,8 @@ public class MobileARPlacement : MonoBehaviour
         panelRect.offsetMin = Vector2.zero;
         panelRect.offsetMax = Vector2.zero;
 
-        Image background = panel.AddComponent<Image>();
+        Image background =
+            panel.AddComponent<Image>();
 
         background.color =
             new Color32(20, 26, 36, 235);

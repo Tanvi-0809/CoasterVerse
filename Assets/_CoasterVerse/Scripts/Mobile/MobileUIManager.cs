@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
@@ -9,6 +8,8 @@ public class MobileUIManager : MonoBehaviour
 {
     public MobileTrackInput mobileInput;
     public MobileCameraController cameraController;
+
+    private bool isARMode;
 
     private GameObject buildPanel;
     private GameObject ridePanel;
@@ -58,7 +59,10 @@ public class MobileUIManager : MonoBehaviour
             return;
         }
 
-        if (cameraController == null &&
+        isARMode = mobileInput.targetCamera != null &&
+            mobileInput.targetCamera.GetComponent<UnityEngine.XR.ARFoundation.ARCameraManager>() != null;
+
+        if (!isARMode && cameraController == null &&
             Camera.main != null)
         {
             cameraController = Camera.main
@@ -112,7 +116,9 @@ public class MobileUIManager : MonoBehaviour
             {
                 case MobileTrackInput.EditMode.Place:
                     statusText.text =
-                        "Tap to place | Two fingers to navigate";
+                        isARMode
+                        ? "Tap to place | Move your phone to look around"
+                        : "Tap to place | Two fingers to navigate";
                     break;
 
                 case MobileTrackInput.EditMode.Move:
@@ -257,7 +263,7 @@ public class MobileUIManager : MonoBehaviour
         );
 
         CreateText(
-            "COASTERVERSE", header,
+            isARMode ? "COASTERVERSE AR" : "COASTERVERSE", header,
             new Vector2(0.02f, 0.35f),
             new Vector2(0.43f, 0.98f),
             38, TextAnchor.MiddleLeft
@@ -266,20 +272,24 @@ public class MobileUIManager : MonoBehaviour
         modeText = CreateText(
             "BUILD MODE", header,
             new Vector2(0.44f, 0.35f),
-            new Vector2(0.73f, 0.98f),
+            new Vector2(isARMode ? 0.98f : 0.73f, 0.98f),
             30, TextAnchor.MiddleCenter
         );
 
-        CreateButton(
-            "Reset Camera", header,
-            new Vector2(0.77f, 0.35f),
-            new Vector2(0.98f, 0.94f),
-            buttonColor,
-            ResetCamera
-        );
+        if (!isARMode)
+        {
+            CreateButton(
+                "Reset Camera", header,
+                new Vector2(0.77f, 0.35f),
+                new Vector2(0.98f, 0.94f),
+                buttonColor,
+                ResetCamera
+            );
+        }
 
         statusText = CreateText(
-            "Tap to place | Two fingers to navigate",
+            isARMode ? "Tap to place | Move your phone to look around"
+                     : "Tap to place | Two fingers to navigate",
             header,
             new Vector2(0.02f, 0f),
             new Vector2(0.98f, 0.38f),

@@ -762,7 +762,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: af31d39cf58ef7847a2d3225c0cc9faa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CoasterTrackBridge
-  coasterCartObject: {fileID: 2119387782}
+  coasterCartObject: {fileID: 5160259808127538700, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
 --- !u!114 &1248307550
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -1155,6 +1155,63 @@ Transform:
   m_Children: []
   m_Father: {fileID: 1818064152}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &1614846163
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 3.49
+      objectReference: {fileID: 0}
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 7.14982
+      objectReference: {fileID: 0}
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 3467697767130983758, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 5160259808127538700, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+      propertyPath: m_Name
+      value: CoasterCart_Final
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
 --- !u!1 &1719893209
 GameObject:
   m_ObjectHideFlags: 0
@@ -1882,3 +1939,4 @@ SceneRoots:
   - {fileID: 2119387788}
   - {fileID: 508150541}
   - {fileID: 1719893214}
+  - {fileID: 1614846163}

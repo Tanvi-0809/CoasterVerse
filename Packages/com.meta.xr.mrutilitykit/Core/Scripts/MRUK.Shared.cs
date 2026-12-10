@@ -149,7 +149,6 @@ namespace Meta.XR.MRUtilityKit
             MRUKNativeFuncs.RegisterEventListener(listener);
             MRUKNativeFuncs.SetTrackingSpacePoseGetter(GetTrackingSpacePose);
             MRUKNativeFuncs.SetTrackingSpacePoseSetter(SetTrackingSpacePose);
-        }
 
 #endif
         }

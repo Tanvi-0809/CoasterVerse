@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 #if UNITY_EDITOR
 using UnityEditor;
@@ -45,6 +46,31 @@ public class TrackPiece : MonoBehaviour
 
   [Tooltip("True when this piece was snapped Start-to-Start so the cart traverses it End -> Start.")]
   public bool isReversedInChain = false;
+
+  public bool HasConnectionPoints => startPoint != null && endPoint != null &&
+      startPoint != endPoint && startPoint.IsChildOf(transform) && endPoint.IsChildOf(transform) &&
+      (endPoint.position - startPoint.position).sqrMagnitude > 0.000001f;
+
+  public void GetCenterline(List<Vector3> points, bool reversed = false, float heightOffset = 0f)
+  {
+    points.Clear();
+    if (!HasConnectionPoints)
+      return;
+
+    points.Add(startPoint.position + startPoint.up * heightOffset);
+    if (internalWaypoints != null)
+    {
+      foreach (Transform waypoint in internalWaypoints)
+      {
+        if (waypoint != null && waypoint.IsChildOf(transform))
+          points.Add(waypoint.position + waypoint.up * heightOffset);
+      }
+    }
+    points.Add(endPoint.position + endPoint.up * heightOffset);
+
+    if (reversed)
+      points.Reverse();
+  }
 
   public bool IsStartFree => startPoint != null && startOccupant == null;
   public bool IsEndFree => endPoint != null && endOccupant == null;

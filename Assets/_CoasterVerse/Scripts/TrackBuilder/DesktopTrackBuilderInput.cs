@@ -190,6 +190,8 @@ public class DesktopTrackBuilderInput : MonoBehaviour
 
     // --- BUILD MODE CONTROLS ---
 
+    if (kb.escapeKey.wasPressedThisFrame) builder.CancelMove();
+
     if (kb.digit1Key.wasPressedThisFrame) builder.SelectPrefab(0);
     if (kb.digit2Key.wasPressedThisFrame) builder.SelectPrefab(1);
     if (kb.digit3Key.wasPressedThisFrame) builder.SelectPrefab(2);
@@ -215,11 +217,10 @@ public class DesktopTrackBuilderInput : MonoBehaviour
     }
 
     Ray ray = targetCamera.ScreenPointToRay(mousePos);
-    if (!overUI)
-    {
-      bool hasHit = Physics.Raycast(ray, out RaycastHit hit, 100f, builder.surfaceLayerMask);
-      builder.UpdatePreviewPose(ray, hit.point, hasHit ? hit.normal : Vector3.up, hasHit);
-    }
+    if (overUI)
+      builder.InvalidatePlacementPreview();
+    else if (!press.HasValue)
+      UpdateDesktopPreview(ray);
 
     if (press.HasValue && !pressedUI && !overUI)
     {
@@ -231,8 +232,7 @@ public class DesktopTrackBuilderInput : MonoBehaviour
       }
       else
       {
-        bool hitSurface = Physics.Raycast(pressRay, out RaycastHit hit, 100f, builder.surfaceLayerMask);
-        builder.UpdatePreviewPose(pressRay, hit.point, hitSurface ? hit.normal : Vector3.up, hitSurface);
+        UpdateDesktopPreview(pressRay);
         builder.ConfirmPlacement();
       }
     }
@@ -255,6 +255,13 @@ public class DesktopTrackBuilderInput : MonoBehaviour
         builder.PickUpPiece(hovered);
       }
     }
+  }
+
+  private void UpdateDesktopPreview(Ray ray)
+  {
+    bool hitSurface = Physics.Raycast(ray, out RaycastHit hit, 100f, builder.surfaceLayerMask,
+        QueryTriggerInteraction.Ignore) && hit.collider.GetComponentInParent<TrackPiece>() == null;
+    builder.UpdatePreviewPose(ray, hit.point, hitSurface ? hit.normal : Vector3.up, hitSurface);
   }
 
   private bool RaycastUI(Vector2 position, out WorkshopMenuTitleDrag dragHandle)

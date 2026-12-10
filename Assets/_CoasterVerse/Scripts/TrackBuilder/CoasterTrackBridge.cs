@@ -27,6 +27,13 @@ public class CoasterTrackBridge : MonoBehaviour
         coasterMovement = cartObj != null ? cartObj.GetComponent<CoasterMovement>() : null;
     }
 
+    internal void ApplyCartScale(float scale)
+    {
+        if (coasterCartObject != null && coasterCartObject.scene.IsValid() &&
+            coasterCartObject.TryGetComponent(out CoasterMovement movement))
+            movement.SetRideScale(scale);
+    }
+
     [ContextMenu("Build & Start Coaster Ride")]
     public void BuildAndStartRide()
     {
@@ -83,6 +90,7 @@ public class CoasterTrackBridge : MonoBehaviour
                 return;
             }
 
+            ApplyCartScale(builder.WorldScale);
             if (!coasterMovement.TryPrepareTrack(generatedSpline))
             {
                 Debug.LogWarning("CoasterTrackBridge: Cart preparation failed.", this);

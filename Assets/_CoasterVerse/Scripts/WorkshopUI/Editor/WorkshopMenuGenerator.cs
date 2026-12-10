@@ -14,7 +14,7 @@ public static class WorkshopMenuGenerator
     private const string PrefabPath = AssetFolder + "/WorkshopMenu.prefab";
     private const string MenuName = "CoasterVerse Workshop Menu";
     private const float Width = 1000f;
-    private const float Height = 800f;
+    private const float Height = 870f;
 
     private static readonly Color Navy = new Color32(12, 23, 38, 255);
     private static readonly Color Surface = new Color32(21, 38, 56, 255);
@@ -197,6 +197,7 @@ public static class WorkshopMenuGenerator
             immersive.interactable = false;
 
             AddPanelControls(rootRect, menu);
+            AddScaleControls(rootRect, menu);
             return PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }
         finally
@@ -234,7 +235,10 @@ public static class WorkshopMenuGenerator
             for (int i = count; i < grid.childCount; i++)
                 grid.GetChild(i).gameObject.SetActive(false);
 
-            AddPanelControls((RectTransform)root.transform, menu);
+            var rootRect = (RectTransform)root.transform;
+            rootRect.sizeDelta = new Vector2(Width, Height);
+            AddPanelControls(rootRect, menu);
+            AddScaleControls(rootRect, menu);
             return PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }
         finally
@@ -264,6 +268,24 @@ public static class WorkshopMenuGenerator
         ButtonAt(content, "Reposition menu", "Reposition Menu", 579, 42, 163, 43, menu.Reposition);
         Button toggle = ButtonAt(root, "Toggle menu visibility", "Hide Menu", 579, 90, 163, 43, menu.ToggleVisibility, primary: true);
         menu.ConfigureGeneratedControls(content, toggle.GetComponentInChildren<Text>());
+    }
+
+    private static void AddScaleControls(RectTransform root, WorkshopMenu menu)
+    {
+        var content = (RectTransform)root.Find("Panel Content");
+        if (content.Find("Track Scale") != null)
+            return;
+
+        RectTransform footer = Panel(content, "Track Scale", 28, 785, 944, 62, Surface, false);
+        Label(footer, "Heading", "Track scale", 18, 5, 165, 52, 24, Accent, true);
+        var buttons = new Button[3];
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            string name = ((TrackScaleManager.Preset)i).ToString();
+            buttons[i] = ButtonAt(footer, "Scale " + name, name, 190 + i * 246, 6, 230, 50);
+            UnityEventTools.AddIntPersistentListener(buttons[i].onClick, menu.SetScalePreset, i);
+        }
+        menu.ConfigureGeneratedScaleButtons(buttons);
     }
 
     private static void BuildCatalog(RectTransform panel, RectTransform root, TrackBuilderManager builder, WorkshopMenu.View ui)

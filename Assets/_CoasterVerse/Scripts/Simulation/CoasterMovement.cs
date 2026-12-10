@@ -36,6 +36,9 @@ public class CoasterMovement : MonoBehaviour
     private float currentSpeed;
     private float distanceTravelled;
     private float trackLength;
+    private float rideScale = 1f;
+    private Vector3 originalCartScale;
+    private bool hasOriginalScale;
 
     private Rigidbody cartRigidbody;
     private Collider[] cartColliders;
@@ -71,7 +74,7 @@ public class CoasterMovement : MonoBehaviour
         if (cartRigidbody != null)
         {
             cartRigidbody.isKinematic = true;
-            cartRigidbody.useGravity = true;
+            cartRigidbody.useGravity = rideScale == 1f;
         }
     }
 
@@ -79,6 +82,30 @@ public class CoasterMovement : MonoBehaviour
     {
         if (autoStart && !IsPrepared() && GetRideSpline(track) != null)
             StartRide();
+    }
+
+    internal void SetRideScale(float scale)
+    {
+        if (!math.isfinite(scale) || scale < 0.05f)
+            return;
+
+        if (!hasOriginalScale)
+        {
+            originalCartScale = transform.localScale;
+            hasOriginalScale = true;
+        }
+
+        rideScale = scale;
+        transform.localScale = originalCartScale * scale;
+    }
+
+    private void FixedUpdate()
+    {
+        if (rideScale != 1f && hasFallen && !isPaused && !hasCrashed &&
+            cartRigidbody != null && !cartRigidbody.isKinematic)
+        {
+            cartRigidbody.AddForce(Physics.gravity * rideScale, ForceMode.Acceleration);
+        }
     }
 
     // DYNAMIC TRACK INTEGRATION
@@ -198,7 +225,7 @@ public class CoasterMovement : MonoBehaviour
         }
 
         cartRigidbody.isKinematic = true;
-        cartRigidbody.useGravity = true;
+        cartRigidbody.useGravity = rideScale == 1f;
 
         foreach (Collider c in cartColliders)
         {
@@ -213,7 +240,7 @@ public class CoasterMovement : MonoBehaviour
         }
 
         distanceTravelled = 0f;
-        currentSpeed = initialSpeed;
+        currentSpeed = initialSpeed * rideScale;
         savedFallVelocity = Vector3.zero;
         savedAngularVelocity = Vector3.zero;
 
@@ -331,7 +358,7 @@ public class CoasterMovement : MonoBehaviour
         {
             // Restore physics simulation.
             cartRigidbody.isKinematic = false;
-            cartRigidbody.useGravity = true;
+            cartRigidbody.useGravity = rideScale == 1f;
 
             // Restore the saved momentum.
             cartRigidbody.linearVelocity =
@@ -385,7 +412,7 @@ public class CoasterMovement : MonoBehaviour
         Vector3 direction = math.normalize(tangent);
 
         float gravityAcceleration =
-            -gravity * direction.y;
+            -gravity * direction.y * rideScale;
 
         currentSpeed +=
             gravityAcceleration * Time.deltaTime;
@@ -393,7 +420,7 @@ public class CoasterMovement : MonoBehaviour
         currentSpeed = Mathf.MoveTowards(
             currentSpeed,
             0f,
-            friction * Time.deltaTime
+            friction * rideScale * Time.deltaTime
         );
 
         float nextDistance =
@@ -488,7 +515,8 @@ public class CoasterMovement : MonoBehaviour
         IEnumerable<float> gaps,
         float previousDistance,
         float nextDistance,
-        out float crossedGap)
+        out float crossedGap,
+        float distanceScale = 1f)
     {
         crossedGap = 0f;
 
@@ -506,8 +534,9 @@ public class CoasterMovement : MonoBehaviour
 
         bool found = false;
 
-        foreach (float gap in gaps)
+        foreach (float originalDistance in gaps)
         {
+            float gap = originalDistance * distanceScale;
             if (float.IsNaN(gap) || float.IsInfinity(gap))
                 continue;
 
@@ -651,6 +680,9 @@ public class CoasterMovement : MonoBehaviour
         }
 
         ApplyCartPose(position, tangent, up, true);
+        float approachDistance = gapDistance - Mathf.Sign(currentSpeed) * (0.002f * rideScale);
+        if (TryEvaluateTrack(GetTrackT(approachDistance), out _, out float3 approachTangent, out _))
+            tangent = approachTangent;
         ReleaseCart((Vector3)math.normalize(tangent) * currentSpeed);
     }
 
@@ -664,7 +696,7 @@ public class CoasterMovement : MonoBehaviour
         isPaused = false;
 
         cartRigidbody.isKinematic = false;
-        cartRigidbody.useGravity = true;
+        cartRigidbody.useGravity = rideScale == 1f;
         cartRigidbody.linearVelocity = releaseVelocity;
 
         Debug.Log(
@@ -684,7 +716,7 @@ public class CoasterMovement : MonoBehaviour
         float impactSpeed =
             collision.relativeVelocity.magnitude;
 
-        if (impactSpeed < crashSpeedThreshold)
+        if (impactSpeed < crashSpeedThreshold * rideScale)
             return;
 
         hasCrashed = true;
@@ -702,6 +734,16 @@ public class CoasterMovement : MonoBehaviour
                 transform.position,
                 Quaternion.identity
             );
+
+            if (rideScale != 1f)
+            {
+                effect.transform.localScale *= rideScale;
+                foreach (ParticleSystem particles in effect.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    var main = particles.main;
+                    main.scalingMode = ParticleSystemScalingMode.Hierarchy;
+                }
+            }
 
             effect.gameObject.SetActive(true);
             effect.Play();

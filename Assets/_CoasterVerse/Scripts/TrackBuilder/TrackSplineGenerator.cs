@@ -8,7 +8,7 @@ using UnityEngine.Splines;
 public class TrackSplineGenerator : MonoBehaviour
 {
   [Header("Spline Settings")]
-  [Tooltip("Height offset above track bed centerline so the cart wheels ride on top of the rails.")]
+  [Tooltip("Unscaled cart pivot height above the authored centerline. Include wheel radius and rail height.")]
   public float cartRideHeightOffset = 0.03f;
 
   [Header("Generated Track Output (Read-Only)")]
@@ -53,63 +53,91 @@ public class TrackSplineGenerator : MonoBehaviour
       splineContainer.RemoveSplineAt(0);
     }
 
-    List<List<TrackPiece>> chains = ExtractOrderedChains(builder.placedPieces);
-    if (chains.Count == 0)
+    TrackPiece station = builder.StartingPiece;
+    if (station == null || builder.IsMovingPiece)
     {
-      Debug.LogWarning("TrackSplineGenerator: No track pieces placed to generate a spline.");
+      Debug.LogWarning("TrackSplineGenerator: Place a valid track and finish any move before generating a ride.", this);
       return null;
     }
 
-    Spline mainSpline = new Spline();
-    List<Vector3> worldPoints = new List<Vector3>();
-    List<int> gapStartKnotIndices = new List<int>();
-
-    for (int c = 0; c < chains.Count; c++)
+    // Open routes start at the upstream end of the station's route. A cycle starts at the station.
+    var visited = new HashSet<TrackPiece> { station };
+    TrackPiece first = station;
+    while (builder.GetRoutePrevious(first) is TrackPiece previous)
     {
-      List<TrackPiece> chain = chains[c];
-
-      if (c > 0 && worldPoints.Count > 0)
+      if (!visited.Add(previous))
       {
-        gapStartKnotIndices.Add(worldPoints.Count - 1);
+        first = station;
+        break;
       }
-
-      for (int p = 0; p < chain.Count; p++)
-      {
-        TrackPiece piece = chain[p];
-        List<Vector3> piecePts = GetPieceWorldPoints(piece);
-
-        for (int k = 0; k < piecePts.Count; k++)
-        {
-          if (worldPoints.Count > 0 && Vector3.Distance(worldPoints[worldPoints.Count - 1], piecePts[k]) < 0.005f)
-          {
-            continue;
-          }
-          worldPoints.Add(piecePts[k]);
-        }
-      }
+      first = previous;
     }
+
+    var mainSpline = new Spline();
+    var worldPoints = new List<Vector3>();
+    var piecePoints = new List<Vector3>();
+    var gapStartKnotIndices = new List<int>();
+    float scale = builder.WorldScale;
+    float mergeTolerance = 0.005f * scale;
+    float rideOffset = cartRideHeightOffset * scale;
+    visited.Clear();
+    TrackPiece current = first;
+    bool enterAcrossGap = false;
+    bool closeLoop = false;
+    while (current != null && visited.Add(current))
+    {
+      current.GetCenterline(piecePoints, current.isReversedInChain, rideOffset);
+      if (enterAcrossGap)
+        gapStartKnotIndices.Add(worldPoints.Count - 1);
+
+      for (int i = 0; i < piecePoints.Count; i++)
+      {
+        Vector3 point = piecePoints[i];
+        if (worldPoints.Count == 0 || (enterAcrossGap && i == 0) ||
+            Vector3.Distance(worldPoints[worldPoints.Count - 1], point) >= mergeTolerance)
+          worldPoints.Add(point);
+      }
+
+      TrackPiece next = builder.GetRouteNext(current, out enterAcrossGap);
+      if (next == first)
+      {
+        closeLoop = !enterAcrossGap && gapStartKnotIndices.Count == 0;
+        if (enterAcrossGap)
+        {
+          gapStartKnotIndices.Add(worldPoints.Count - 1);
+          worldPoints.Add(worldPoints[0]);
+        }
+        break;
+      }
+      current = next;
+    }
+
+    if (closeLoop && worldPoints.Count > 2 &&
+        Vector3.Distance(worldPoints[0], worldPoints[worldPoints.Count - 1]) < 0.05f * scale)
+      worldPoints.RemoveAt(worldPoints.Count - 1);
 
     if (worldPoints.Count < 2)
     {
-      Debug.LogWarning("TrackSplineGenerator: Not enough points to build a valid spline.");
+      Debug.LogWarning("TrackSplineGenerator: Not enough points to build a valid spline.", this);
       return null;
     }
 
-    bool closeLoop = worldPoints.Count > 2 && chains.Count == 1 && Vector3.Distance(worldPoints[0], worldPoints[worldPoints.Count - 1]) < 0.05f;
-    if (closeLoop)
-      worldPoints.RemoveAt(worldPoints.Count - 1);
-
-    for (int i = 0; i < worldPoints.Count; i++)
+    foreach (Vector3 point in worldPoints)
     {
-      Vector3 localPos = splineContainer.transform.InverseTransformPoint(worldPoints[i]);
+      Vector3 localPos = splineContainer.transform.InverseTransformPoint(point);
       if (!math.all(math.isfinite((float3)localPos)))
       {
-        Debug.LogError($"TrackSplineGenerator: Knot {i} has an invalid local position {localPos}.", this);
+        Debug.LogError($"TrackSplineGenerator: Invalid local knot position {localPos}.", this);
         return null;
       }
+      mainSpline.Add(new BezierKnot((float3)localPos), TangentMode.AutoSmooth);
+    }
 
-      BezierKnot knot = new BezierKnot(new float3(localPos.x, localPos.y, localPos.z));
-      mainSpline.Add(knot, TangentMode.AutoSmooth);
+    // A missing piece needs a distance span, but its chord must not shape the rails before the gap.
+    foreach (int index in gapStartKnotIndices)
+    {
+      SetGapKnotTangents(mainSpline, index, true);
+      SetGapKnotTangents(mainSpline, index + 1, false);
     }
 
     mainSpline.Closed = closeLoop;
@@ -142,79 +170,25 @@ public class TrackSplineGenerator : MonoBehaviour
     return splineContainer;
   }
 
-  private List<List<TrackPiece>> ExtractOrderedChains(List<TrackPiece> allPieces)
+  private static void SetGapKnotTangents(Spline spline, int index, bool gapFollows)
   {
-    List<List<TrackPiece>> chains = new List<List<TrackPiece>>();
-    HashSet<TrackPiece> visited = new HashSet<TrackPiece>();
-
-    foreach (TrackPiece piece in allPieces)
+    spline.SetTangentMode(index, TangentMode.Broken);
+    BezierKnot knot = spline[index];
+    quaternion inverse = math.inverse(knot.Rotation);
+    if (gapFollows)
     {
-      if (piece == null || visited.Contains(piece)) continue;
-      if (piece.previousPiece == null)
-      {
-        chains.Add(TraverseChain(piece, visited));
-      }
-    }
-
-    foreach (TrackPiece piece in allPieces)
-    {
-      if (piece == null || visited.Contains(piece)) continue;
-      chains.Add(TraverseChain(piece, visited));
-    }
-
-    return chains;
-  }
-
-  private List<TrackPiece> TraverseChain(TrackPiece head, HashSet<TrackPiece> visited)
-  {
-    List<TrackPiece> chain = new List<TrackPiece>();
-    TrackPiece current = head;
-
-    while (current != null && !visited.Contains(current))
-    {
-      visited.Add(current);
-      chain.Add(current);
-      current = current.nextPiece;
-    }
-
-    return chain;
-  }
-
-  private List<Vector3> GetPieceWorldPoints(TrackPiece piece)
-  {
-    List<Vector3> pts = new List<Vector3>();
-    if (piece.startPoint == null || piece.endPoint == null) return pts;
-
-    Vector3 offset = Vector3.up * cartRideHeightOffset;
-
-    if (!piece.isReversedInChain)
-    {
-      pts.Add(piece.startPoint.position + offset);
-      if (piece.internalWaypoints != null)
-      {
-        foreach (Transform wp in piece.internalWaypoints)
-        {
-          if (wp != null) pts.Add(wp.position + offset);
-        }
-      }
-      pts.Add(piece.endPoint.position + offset);
+      knot.TangentOut = float3.zero;
+      knot.TangentIn = index > 0
+          ? math.rotate(inverse, (spline[index - 1].Position - knot.Position) / 3f)
+          : float3.zero;
     }
     else
     {
-      pts.Add(piece.endPoint.position + offset);
-      if (piece.internalWaypoints != null)
-      {
-        for (int i = piece.internalWaypoints.Length - 1; i >= 0; i--)
-        {
-          if (piece.internalWaypoints[i] != null)
-          {
-            pts.Add(piece.internalWaypoints[i].position + offset);
-          }
-        }
-      }
-      pts.Add(piece.startPoint.position + offset);
+      knot.TangentIn = float3.zero;
+      knot.TangentOut = index + 1 < spline.Count
+          ? math.rotate(inverse, (spline[index + 1].Position - knot.Position) / 3f)
+          : float3.zero;
     }
-
-    return pts;
+    spline[index] = knot;
   }
 }

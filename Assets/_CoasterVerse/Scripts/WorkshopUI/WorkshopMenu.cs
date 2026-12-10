@@ -43,6 +43,7 @@ public class WorkshopMenu : MonoBehaviour
     [SerializeField] private View view;
     [SerializeField] private RectTransform panelContent;
     [SerializeField] private Text visibilityLabel;
+    [SerializeField] private Button[] scaleButtons;
 
     private static readonly Color DefaultButton = new Color32(32, 55, 75, 255);
     private static readonly Color ActiveButton = new Color32(14, 112, 111, 255);
@@ -52,6 +53,8 @@ public class WorkshopMenu : MonoBehaviour
     private readonly List<TrackPiece> catalog = new List<TrackPiece>();
     private CoasterTrackBridge bridge;
     private TrackAppearanceCustomizer appearance;
+    private TrackScaleManager scaleManager;
+    private Text placeToolLabel;
     private GameObject cartObject;
     private CoasterMovement cart;
     private bool confirmClear;
@@ -69,6 +72,8 @@ public class WorkshopMenu : MonoBehaviour
         panelContent = content;
         visibilityLabel = toggleLabel;
     }
+
+    public void ConfigureGeneratedScaleButtons(Button[] buttons) => scaleButtons = buttons;
 
     public void ConfigureGeneratedView(View generatedView) => view = generatedView;
 
@@ -98,12 +103,15 @@ public class WorkshopMenu : MonoBehaviour
         builder = trackBuilder;
         bridge = builder != null ? builder.GetComponent<CoasterTrackBridge>() : null;
         appearance = builder != null ? builder.GetComponent<TrackAppearanceCustomizer>() : null;
+        scaleManager = builder != null ? builder.GetComponent<TrackScaleManager>() : null;
+        if (view != null && view.placeTool != null)
+            placeToolLabel = view.placeTool.GetComponentInChildren<Text>();
         eventCamera = inputCamera;
         GetComponent<Canvas>().worldCamera = inputCamera;
         head = headTransform;
         if (started && view != null)
         {
-            SelectPlaceTool();
+            SetTool(EditingTool.Place);
             RefreshTrackButtons();
             RefreshStatus();
         }
@@ -219,7 +227,7 @@ public class WorkshopMenu : MonoBehaviour
         if (!visible)
         {
             EndGrab();
-            SelectPlaceTool();
+            SetTool(EditingTool.Place);
         }
     }
 
@@ -229,10 +237,21 @@ public class WorkshopMenu : MonoBehaviour
             return;
 
         builder.SelectPrefab(index);
-        SelectPlaceTool();
+        SetTool(EditingTool.Place);
     }
 
-    public void SelectPlaceTool() => SetTool(EditingTool.Place);
+    public void SelectPlaceTool()
+    {
+        if (CanBuild)
+            builder.CancelMove();
+        SetTool(EditingTool.Place);
+    }
+
+    public void SetScalePreset(int index)
+    {
+        if (scaleManager != null && index >= 0 && index <= (int)TrackScaleManager.Preset.Original)
+            scaleManager.TrySetPreset((TrackScaleManager.Preset)index);
+    }
     public void SelectMoveTool() => SetTool(EditingTool.Move);
     public void SelectDeleteTool() => SetTool(EditingTool.Delete);
 
@@ -260,7 +279,7 @@ public class WorkshopMenu : MonoBehaviour
                 return false;
         }
 
-        SelectPlaceTool();
+        SetTool(EditingTool.Place);
         return true;
     }
 
@@ -276,7 +295,7 @@ public class WorkshopMenu : MonoBehaviour
         if (confirmClear)
         {
             builder.ClearAllPieces();
-            SelectPlaceTool();
+            SetTool(EditingTool.Place);
         }
         else
         {
@@ -299,7 +318,7 @@ public class WorkshopMenu : MonoBehaviour
             return;
 
         bridge.ReturnToBuildMode();
-        SelectPlaceTool();
+        SetTool(EditingTool.Place);
     }
 
     private bool CanBuild => builder != null && builder.IsBuildModeActive &&
@@ -386,7 +405,7 @@ public class WorkshopMenu : MonoBehaviour
         int count = builder != null ? builder.PieceCount : 0;
         bool movingPiece = canBuild && builder.IsMovingPiece;
         if (!canBuild || count == 0)
-            SelectPlaceTool();
+            SetTool(EditingTool.Place);
 
         view.mode.text = !riding ? "Building" : crashed ? "Crashed" :
             paused ? "Paused" : inMotion ? "Riding" : "Stopped";
@@ -397,12 +416,14 @@ public class WorkshopMenu : MonoBehaviour
 
         for (int i = 0; i < catalog.Count; i++)
         {
-            trackButtons[i].interactable = canBuild && catalog[i] != null;
+            trackButtons[i].interactable = canBuild && catalog[i] != null && catalog[i].HasConnectionPoints;
             Highlight(trackButtons[i], i == selected);
         }
 
         foreach (Button button in view.buildButtons)
             button.interactable = canBuild;
+        if (placeToolLabel != null)
+            placeToolLabel.text = movingPiece ? "Cancel Move" : "Place";
         view.moveTool.interactable = canBuild && count > 0 && !movingPiece;
         view.deleteTool.interactable = view.moveTool.interactable;
         Highlight(view.placeTool, ActiveTool == EditingTool.Place);
@@ -417,6 +438,16 @@ public class WorkshopMenu : MonoBehaviour
         view.pauseLabel.text = paused ? "Resume" : "Pause";
         view.restart.interactable = riding;
         view.returnToBuild.interactable = riding;
+        if (scaleButtons != null)
+        {
+            for (int i = 0; i < scaleButtons.Length; i++)
+            {
+                scaleButtons[i].interactable = scaleManager != null && scaleManager.CanChangeScale;
+                Highlight(scaleButtons[i], scaleManager != null && Mathf.Approximately(
+                    scaleManager.CurrentScale, scaleManager.GetPresetScale((TrackScaleManager.Preset)i)));
+            }
+        }
+
         view.toolHint.text = riding ? "Return to build mode to edit the track." :
             movingPiece ? "Aim and place to finish moving the piece." :
             confirmClear ? "Press Confirm clear to remove all pieces." :

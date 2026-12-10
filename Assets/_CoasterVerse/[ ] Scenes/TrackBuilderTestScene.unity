@@ -606,6 +606,7 @@ GameObject:
   - component: {fileID: 1248307548}
   - component: {fileID: 1248307550}
   - component: {fileID: 1248307549}
+  - component: {fileID: 887641209}
   m_Layer: 0
   m_Name: TrackBuilder
   m_TagString: Untagged
@@ -613,6 +614,22 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &887641209
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1248307542}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2ba9eb07a49447ab8d0d99dfcb0c6493, type: 3}
+  m_Name: ""
+  m_EditorClassIdentifier: Assembly-CSharp::TrackScaleManager
+  miniatureScale: 0.25
+  mediumScale: 0.5
+  desktopStart: 2
+  questStart: 0
 --- !u!114 &1248307543
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -685,7 +702,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 7cd2498f733af724e85aaad51f00b24c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TrackSplineGenerator
-  cartRideHeightOffset: 0.03
+  cartRideHeightOffset: 0.0814
   isClosedLoop: 0
   totalTrackLength: 0
   gapStartDistances: []

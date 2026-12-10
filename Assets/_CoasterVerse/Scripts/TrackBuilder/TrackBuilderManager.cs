@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Splines;
 
@@ -40,6 +41,12 @@ public class TrackBuilderManager : MonoBehaviour
   private TrackPiece currentSnapTarget;
   private SnapAnchorType currentSnapAnchor = SnapAnchorType.None;
   private TrackPiece movingExistingPiece;
+  private TrackPiece startingPiece;
+  private Transform trackGeometry;
+  private int previewPoseFrame = -1;
+  private readonly Dictionary<TrackPiece, TrackPiece> removedTrackLinks = new Dictionary<TrackPiece, TrackPiece>();
+  private readonly List<Vector3> previewSamples = new List<Vector3>();
+  private readonly List<Vector3> existingSamples = new List<Vector3>();
   private Material previewMaterial;
   private bool isBuildModeActive = true;
 
@@ -52,6 +59,80 @@ public class TrackBuilderManager : MonoBehaviour
   public int SelectedPrefabIndex => selectedPrefabIndex;
   public bool IsBuildModeActive => isBuildModeActive;
   public bool IsMovingPiece => movingExistingPiece != null;
+  public float WorldScale => trackGeometry != null ? trackGeometry.localScale.x : 1f;
+
+  public TrackPiece StartingPiece
+  {
+    get
+    {
+      if (IsPlaced(startingPiece))
+        return startingPiece;
+
+      foreach (TrackPiece piece in placedPieces)
+      {
+        if (IsPlaced(piece))
+          return piece;
+      }
+
+      return null;
+    }
+  }
+
+  public bool TrySetStartingPiece(TrackPiece piece)
+  {
+    if (!isBuildModeActive || IsMovingPiece || !IsPlaced(piece))
+      return false;
+
+    startingPiece = piece;
+    return true;
+  }
+
+  internal TrackPiece GetRoutePrevious(TrackPiece piece)
+  {
+    if (IsPlaced(piece.previousPiece))
+      return piece.previousPiece;
+
+    foreach (var link in removedTrackLinks)
+    {
+      if (link.Value == piece && IsPlaced(link.Key))
+        return link.Key;
+    }
+    return null;
+  }
+
+  internal TrackPiece GetRouteNext(TrackPiece piece, out bool crossesGap)
+  {
+    crossesGap = false;
+    if (IsPlaced(piece.nextPiece))
+      return piece.nextPiece;
+
+    if (removedTrackLinks.TryGetValue(piece, out TrackPiece next) && IsPlaced(next))
+    {
+      crossesGap = true;
+      return next;
+    }
+    return null;
+  }
+
+  internal void ApplyGeometryScale(float scale)
+  {
+    if (trackGeometry == null)
+    {
+      trackGeometry = new GameObject("Track Geometry").transform;
+      trackGeometry.SetParent(transform, false);
+      foreach (TrackPiece piece in placedPieces)
+      {
+        if (piece != null)
+          piece.transform.SetParent(trackGeometry, true);
+      }
+      if (activePreview != null)
+        activePreview.transform.SetParent(trackGeometry, true);
+    }
+
+    trackGeometry.localScale = Vector3.one * scale;
+    InvalidatePlacementPreview();
+    RefreshSupports();
+  }
 
   private void Awake()
   {
@@ -63,9 +144,13 @@ public class TrackBuilderManager : MonoBehaviour
   private void Start()
   {
     CreatePreviewMaterial();
-    if (availablePrefabs.Count > 0)
+    for (int i = 0; i < availablePrefabs.Count; i++)
     {
-      SelectPrefab(0);
+      if (availablePrefabs[i] != null && availablePrefabs[i].HasConnectionPoints)
+      {
+        SelectPrefab(i);
+        break;
+      }
     }
   }
 
@@ -91,6 +176,7 @@ public class TrackBuilderManager : MonoBehaviour
   public void SetTrackWorldAnchor(Vector3 worldPosition, Quaternion worldRotation)
   {
     transform.SetPositionAndRotation(worldPosition, worldRotation);
+    InvalidatePlacementPreview();
     RefreshSupports();
   }
 
@@ -100,65 +186,72 @@ public class TrackBuilderManager : MonoBehaviour
   public void SetBuildModeActive(bool active)
   {
     isBuildModeActive = active;
-    if (activePreview != null)
-    {
-      activePreview.gameObject.SetActive(active);
-    }
-    else if (active && availablePrefabs.Count > 0)
-    {
-      SpawnPreview(availablePrefabs[selectedPrefabIndex]);
-    }
+    InvalidatePlacementPreview();
+    if (!active)
+      CancelMove();
+    else if (activePreview == null)
+      SpawnSelectedPreview();
   }
 
   public void SelectPrefab(int index)
   {
-    if (index < 0 || index >= availablePrefabs.Count || availablePrefabs[index] == null) return;
-
-    if (movingExistingPiece != null)
-    {
-      movingExistingPiece.gameObject.SetActive(true);
-      movingExistingPiece = null;
-      RefreshSupports();
-    }
+    if (index < 0 || index >= availablePrefabs.Count ||
+        availablePrefabs[index] == null || !availablePrefabs[index].HasConnectionPoints)
+      return;
 
     selectedPrefabIndex = index;
-    if (isBuildModeActive)
-    {
-      SpawnPreview(availablePrefabs[selectedPrefabIndex]);
-    }
+    if (!CancelMove() && isBuildModeActive)
+      SpawnSelectedPreview();
   }
 
   public void RotatePreview(float direction = 1f)
   {
     manualYawOffset = Mathf.Repeat(manualYawOffset + rotationStep * direction, 360f);
+    InvalidatePlacementPreview();
+  }
+
+  public void InvalidatePlacementPreview()
+  {
+    previewPoseFrame = -1;
+    currentSnapTarget = null;
+    currentSnapAnchor = SnapAnchorType.None;
+    if (activePreview != null && activePreview.gameObject.activeSelf)
+      activePreview.gameObject.SetActive(false);
   }
 
   public void UpdatePreviewPose(Ray aimRay, Vector3 surfaceHitPoint, Vector3 surfaceNormal, bool hasSurfaceHit)
   {
-    if (!isBuildModeActive || activePreview == null) return;
+    if (!isBuildModeActive || activePreview == null)
+      return;
 
+    hasSurfaceHit = hasSurfaceHit && math.all(math.isfinite((float3)surfaceHitPoint)) &&
+        math.all(math.isfinite((float3)surfaceNormal)) && surfaceNormal.sqrMagnitude > 0.0001f;
     FindBestSnapTarget(aimRay, surfaceHitPoint, hasSurfaceHit, out currentSnapTarget, out currentSnapAnchor);
 
-    if (currentSnapTarget != null && currentSnapAnchor != SnapAnchorType.None)
+    if (currentSnapTarget != null)
     {
-      if (currentSnapAnchor == SnapAnchorType.TargetEndPoint)
-      {
-        AlignPiecePointToPose(activePreview, activePreview.startPoint, currentSnapTarget.endPoint.position, currentSnapTarget.endPoint.rotation);
-      }
-      else if (currentSnapAnchor == SnapAnchorType.TargetStartPoint)
-      {
-        Quaternion outwardRot = currentSnapTarget.startPoint.rotation * Quaternion.Euler(0f, 180f, 0f);
-        AlignPiecePointToPose(activePreview, activePreview.startPoint, currentSnapTarget.startPoint.position, outwardRot);
-      }
-      SetPreviewColor(snappedPlaceColor);
+      bool targetStart = currentSnapAnchor == SnapAnchorType.TargetStartPoint;
+      Transform target = targetStart ? currentSnapTarget.startPoint : currentSnapTarget.endPoint;
+      Quaternion rotation = targetStart ? target.rotation * Quaternion.Euler(0f, 180f, 0f) : target.rotation;
+      AlignPiecePointToPose(activePreview, activePreview.startPoint, target.position, rotation);
     }
     else if (hasSurfaceHit)
     {
-      Vector3 elevatedPos = surfaceHitPoint + surfaceNormal * surfaceHeightOffset;
+      Vector3 elevatedPos = surfaceHitPoint + surfaceNormal.normalized * (surfaceHeightOffset * WorldScale);
       Quaternion flatRot = Quaternion.FromToRotation(Vector3.up, surfaceNormal) * Quaternion.Euler(0f, manualYawOffset, 0f);
       AlignPiecePointToPose(activePreview, activePreview.startPoint, elevatedPos, flatRot);
-      SetPreviewColor(freePlaceColor);
     }
+
+    if ((currentSnapTarget == null && !hasSurfaceHit) || OverlapsPlacedTrack())
+    {
+      InvalidatePlacementPreview();
+      return;
+    }
+
+    previewPoseFrame = Time.frameCount;
+    if (!activePreview.gameObject.activeSelf)
+      activePreview.gameObject.SetActive(true);
+    SetPreviewColor(currentSnapTarget != null ? snappedPlaceColor : freePlaceColor);
   }
 
   public void UpdatePreviewPose(Vector3 targetPoint, Vector3 surfaceNormal)
@@ -169,118 +262,132 @@ public class TrackBuilderManager : MonoBehaviour
 
   public TrackPiece ConfirmPlacement()
   {
-    if (!isBuildModeActive || activePreview == null) return null;
-
-    TrackPiece placed;
-    if (movingExistingPiece != null)
+    bool targetStart = currentSnapAnchor == SnapAnchorType.TargetStartPoint;
+    if (!isBuildModeActive || activePreview == null || previewPoseFrame != Time.frameCount ||
+        (currentSnapAnchor != SnapAnchorType.None &&
+         (!IsPlaced(currentSnapTarget) || !IsEndpointAvailable(currentSnapTarget, targetStart) ||
+          Vector3.Distance(activePreview.startPoint.position,
+            (targetStart ? currentSnapTarget.startPoint : currentSnapTarget.endPoint).position) > 0.005f * WorldScale)))
     {
-      placed = movingExistingPiece;
+      CancelMove();
+      InvalidatePlacementPreview();
+      return null;
+    }
+
+    TrackPiece placed = movingExistingPiece;
+    if (placed != null)
+    {
+      DetachWithGap(placed);
+      movingExistingPiece = null;
       placed.transform.SetPositionAndRotation(activePreview.transform.position, activePreview.transform.rotation);
       placed.gameObject.SetActive(true);
-      movingExistingPiece = null;
     }
     else
     {
-      placed = Instantiate(availablePrefabs[selectedPrefabIndex], activePreview.transform.position, activePreview.transform.rotation, transform);
-      placed.name = $"{availablePrefabs[selectedPrefabIndex].name}_{placedPieces.Count + 1}";
+      TrackPiece template = availablePrefabs[selectedPrefabIndex];
+      if (template == null || !template.HasConnectionPoints)
+      {
+        InvalidatePlacementPreview();
+        return null;
+      }
+
+      if (trackGeometry != null && placedPieces.Count == 0)
+      {
+        // Keep the first build surface fixed when swapping scales.
+        Vector3 previewPosition = activePreview.transform.position;
+        trackGeometry.position = activePreview.startPoint.position - activePreview.startPoint.up * (surfaceHeightOffset * WorldScale);
+        activePreview.transform.position = previewPosition;
+      }
+
+      placed = Instantiate(template, activePreview.transform.position, activePreview.transform.rotation, GeometryParent);
+      placed.name = $"{template.name}_{placedPieces.Count + 1}";
       placedPieces.Add(placed);
     }
 
-    placed.startOccupant = null;
-    placed.endOccupant = null;
-    placed.previousPiece = null;
-    placed.nextPiece = null;
+    placed.startOccupant = placed.endOccupant = null;
+    placed.previousPiece = placed.nextPiece = null;
     placed.isReversedInChain = false;
 
-    if (currentSnapTarget != null && currentSnapAnchor != SnapAnchorType.None)
+    if (currentSnapTarget != null)
     {
-      placed.startOccupant = currentSnapTarget;
-
-      if (currentSnapAnchor == SnapAnchorType.TargetEndPoint)
-      {
-        currentSnapTarget.endOccupant = placed;
-
-        if (!currentSnapTarget.isReversedInChain)
-        {
-          currentSnapTarget.nextPiece = placed;
-          placed.previousPiece = currentSnapTarget;
-          placed.isReversedInChain = false;
-        }
-        else
-        {
-          placed.nextPiece = currentSnapTarget;
-          currentSnapTarget.previousPiece = placed;
-          placed.isReversedInChain = true;
-        }
-      }
-      else if (currentSnapAnchor == SnapAnchorType.TargetStartPoint)
-      {
-        currentSnapTarget.startOccupant = placed;
-
-        if (!currentSnapTarget.isReversedInChain)
-        {
-          placed.nextPiece = currentSnapTarget;
-          currentSnapTarget.previousPiece = placed;
-          placed.isReversedInChain = true;
-        }
-        else
-        {
-          currentSnapTarget.nextPiece = placed;
-          placed.previousPiece = currentSnapTarget;
-          placed.isReversedInChain = false;
-        }
-      }
+      placed.isReversedInChain = targetStart != currentSnapTarget.isReversedInChain;
+      ConnectEndpoints(placed, true, currentSnapTarget, targetStart);
     }
+    ConnectMatchingEnd(placed);
 
     if (appearanceCustomizer != null)
-    {
       appearanceCustomizer.ApplyMaterialsToPiece(placed);
-    }
 
     RefreshSupports();
-    SpawnPreview(availablePrefabs[selectedPrefabIndex]);
+    SpawnSelectedPreview();
     return placed;
   }
 
   public void PickUpPiece(TrackPiece piece)
   {
-    if (!isBuildModeActive || piece == null) return;
+    if (!isBuildModeActive || IsMovingPiece || !IsPlaced(piece))
+      return;
 
-    DisconnectPiece(piece);
+    // Leave the graph intact until the move commits so cancelling restores every connection.
     movingExistingPiece = piece;
     piece.gameObject.SetActive(false);
     RefreshSupports();
     SpawnPreview(piece);
   }
 
+  public bool CancelMove()
+  {
+    if (movingExistingPiece == null)
+      return false;
+
+    movingExistingPiece.gameObject.SetActive(true);
+    movingExistingPiece = null;
+    SpawnSelectedPreview();
+    RefreshSupports();
+    return true;
+  }
+
   public void DeletePiece(TrackPiece piece)
   {
-    if (!isBuildModeActive || piece == null) return;
+    if (!isBuildModeActive || !IsPlaced(piece))
+      return;
 
-    DisconnectPiece(piece);
+    TrackPiece originalStart = StartingPiece;
+    TrackPiece successor = GetRouteNext(piece, out _);
+    TrackPiece predecessor = GetRoutePrevious(piece);
+    DetachWithGap(piece);
     placedPieces.Remove(piece);
+    if (originalStart == piece)
+      startingPiece = successor != piece && successor != null ? successor : predecessor;
+    piece.gameObject.SetActive(false);
     Destroy(piece.gameObject);
+    InvalidatePlacementPreview();
     RefreshSupports();
   }
 
   public void ClearAllPieces()
   {
-    for (int i = placedPieces.Count - 1; i >= 0; i--)
+    if (!isBuildModeActive)
+      return;
+
+    foreach (TrackPiece piece in placedPieces)
     {
-      if (placedPieces[i] != null) Destroy(placedPieces[i].gameObject);
+      if (piece == null) continue;
+      piece.gameObject.SetActive(false);
+      Destroy(piece.gameObject);
     }
+
     placedPieces.Clear();
-    if (movingExistingPiece != null)
-    {
-      movingExistingPiece = null;
-      if (isBuildModeActive)
-        SelectPrefab(selectedPrefabIndex);
-    }
+    removedTrackLinks.Clear();
+    startingPiece = null;
+    movingExistingPiece = null;
+    SpawnSelectedPreview();
     RefreshSupports();
   }
 
   public SplineContainer FinalizeTrackForRide(out List<float> gapDistances)
   {
+    CancelMove();
     RefreshSupports();
 
     if (splineGenerator == null) splineGenerator = GetComponent<TrackSplineGenerator>();
@@ -306,26 +413,34 @@ public class TrackBuilderManager : MonoBehaviour
 
   // --- INTERNAL HELPERS ---
 
+  private Transform GeometryParent => trackGeometry != null ? trackGeometry : transform;
+
+  private void SpawnSelectedPreview()
+  {
+    TrackPiece template = selectedPrefabIndex < availablePrefabs.Count ? availablePrefabs[selectedPrefabIndex] : null;
+    SpawnPreview(template);
+  }
+
   private void SpawnPreview(TrackPiece template)
   {
+    InvalidatePlacementPreview();
     if (activePreview != null)
-    {
       Destroy(activePreview.gameObject);
-    }
 
-    activePreview = Instantiate(template, transform);
+    activePreview = null;
+    if (!isBuildModeActive || template == null || !template.HasConnectionPoints)
+      return;
+
+    activePreview = Instantiate(template, GeometryParent);
     activePreview.name = "TrackPreview_Ghost";
-    activePreview.gameObject.SetActive(isBuildModeActive);
+    activePreview.gameObject.SetActive(false);
+    activePreview.transform.localScale = template.transform.localScale;
 
-    foreach (Collider col in activePreview.GetComponentsInChildren<Collider>())
-    {
+    foreach (Collider col in activePreview.GetComponentsInChildren<Collider>(true))
       col.enabled = false;
-    }
 
-    foreach (Renderer rend in activePreview.GetComponentsInChildren<Renderer>())
-    {
+    foreach (Renderer rend in activePreview.GetComponentsInChildren<Renderer>(true))
       rend.sharedMaterial = previewMaterial;
-    }
   }
 
   private void SetPreviewColor(Color color)
@@ -340,13 +455,11 @@ public class TrackBuilderManager : MonoBehaviour
   {
     bestPiece = null;
     bestAnchor = SnapAnchorType.None;
-    float bestScore = snapDistance;
+    float bestScore = snapDistance * WorldScale;
 
     foreach (TrackPiece candidate in placedPieces)
     {
-      if (candidate == null || candidate == movingExistingPiece) continue;
-
-      if (candidate.IsEndFree)
+      if (IsEndpointAvailable(candidate, false))
       {
         float score = EvaluateSnapDistance(aimRay, surfaceHitPoint, hasSurfaceHit, candidate.endPoint.position);
         if (score < bestScore)
@@ -357,7 +470,7 @@ public class TrackBuilderManager : MonoBehaviour
         }
       }
 
-      if (candidate.IsStartFree)
+      if (IsEndpointAvailable(candidate, true))
       {
         float score = EvaluateSnapDistance(aimRay, surfaceHitPoint, hasSurfaceHit, candidate.startPoint.position);
         if (score < bestScore)
@@ -372,18 +485,146 @@ public class TrackBuilderManager : MonoBehaviour
 
   private float EvaluateSnapDistance(Ray aimRay, Vector3 surfaceHitPoint, bool hasSurfaceHit, Vector3 connectionPos)
   {
+    Vector3 direction = aimRay.direction.normalized;
     Vector3 toPoint = connectionPos - aimRay.origin;
-    float forwardDist = Vector3.Dot(toPoint, aimRay.direction.normalized);
-    float rayDist = forwardDist > 0f
-        ? Vector3.Cross(aimRay.direction.normalized, toPoint).magnitude
+    float forward = Vector3.Dot(toPoint, direction);
+    float reach = hasSurfaceHit ? Vector3.Dot(surfaceHitPoint - aimRay.origin, direction) + snapDistance * WorldScale : 10f;
+    float rayDistance = forward > 0f && forward <= reach
+        ? Vector3.Cross(direction, toPoint).magnitude
         : float.MaxValue;
+    float surfaceDistance = hasSurfaceHit ? Vector3.Distance(surfaceHitPoint, connectionPos) : float.MaxValue;
+    return Mathf.Min(rayDistance, surfaceDistance);
+  }
 
-    float surfaceDist3D = hasSurfaceHit ? Vector3.Distance(surfaceHitPoint, connectionPos) : float.MaxValue;
-    float surfaceDistXZ = hasSurfaceHit
-        ? Vector2.Distance(new Vector2(surfaceHitPoint.x, surfaceHitPoint.z), new Vector2(connectionPos.x, connectionPos.z))
-        : float.MaxValue;
+  private bool IsPlaced(TrackPiece piece)
+  {
+    return piece != null && piece.HasConnectionPoints && placedPieces.Contains(piece);
+  }
 
-    return Mathf.Min(rayDist, Mathf.Min(surfaceDist3D, surfaceDistXZ));
+  private bool IsEndpointAvailable(TrackPiece piece, bool start)
+  {
+    if (piece == null || piece == movingExistingPiece || !piece.HasConnectionPoints || !piece.gameObject.activeInHierarchy)
+      return false;
+
+    TrackPiece occupant = start ? piece.startOccupant : piece.endOccupant;
+    return occupant == null || occupant == movingExistingPiece;
+  }
+
+  private bool OverlapsPlacedTrack()
+  {
+    activePreview.GetCenterline(previewSamples);
+    if (previewSamples.Count < 2)
+      return true;
+
+    float clearance = 0.09f * WorldScale;
+    Bounds previewBounds = GetSampleBounds(previewSamples);
+    previewBounds.Expand(2f * clearance);
+    float clearanceSquared = clearance * clearance;
+    float jointAllowanceSquared = clearanceSquared * 1.25f * 1.25f;
+    Vector3 previewStart = activePreview.startPoint.position;
+    Vector3 previewEnd = activePreview.endPoint.position;
+    foreach (TrackPiece piece in placedPieces)
+    {
+      if (piece == null || piece == movingExistingPiece || !piece.gameObject.activeInHierarchy)
+        continue;
+
+      piece.GetCenterline(existingSamples);
+      if (existingSamples.Count == 0 || !previewBounds.Intersects(GetSampleBounds(existingSamples)))
+        continue;
+
+      for (int i = 1; i < previewSamples.Count; i++)
+      {
+        Vector3 start = previewSamples[i - 1];
+        Vector3 end = previewSamples[i];
+        int steps = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(start, end) / (clearance * 0.5f)));
+        for (int step = 0; step <= steps; step++)
+        {
+          Vector3 sample = Vector3.Lerp(start, end, (float)step / steps);
+          if ((sample - previewStart).sqrMagnitude < jointAllowanceSquared ||
+              (sample - previewEnd).sqrMagnitude < jointAllowanceSquared)
+            continue;
+
+          for (int j = 1; j < existingSamples.Count; j++)
+          {
+            Vector3 origin = existingSamples[j - 1];
+            Vector3 segment = existingSamples[j] - origin;
+            float lengthSquared = segment.sqrMagnitude;
+            if (lengthSquared < 0.00000001f)
+              continue;
+            float t = Mathf.Clamp01(Vector3.Dot(sample - origin, segment) / lengthSquared);
+            if ((sample - origin - segment * t).sqrMagnitude < clearanceSquared)
+              return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  private static Bounds GetSampleBounds(List<Vector3> samples)
+  {
+    var bounds = new Bounds(samples[0], Vector3.zero);
+    for (int i = 1; i < samples.Count; i++)
+      bounds.Encapsulate(samples[i]);
+    return bounds;
+  }
+
+  private void ConnectMatchingEnd(TrackPiece placed)
+  {
+    float tolerance = 0.025f * WorldScale;
+    TrackPiece best = null;
+    bool bestStart = false;
+    foreach (TrackPiece piece in placedPieces)
+    {
+      if (piece == placed || piece == null)
+        continue;
+
+      bool targetStart = placed.isReversedInChain == piece.isReversedInChain;
+      if (!IsEndpointAvailable(piece, targetStart))
+        continue;
+
+      Transform anchor = targetStart ? piece.startPoint : piece.endPoint;
+      Vector3 outward = targetStart ? -anchor.forward : anchor.forward;
+      float distance = Vector3.Distance(placed.endPoint.position, anchor.position);
+      if (distance < tolerance && Vector3.Dot(placed.endPoint.forward, outward) < -0.98f)
+      {
+        best = piece;
+        bestStart = targetStart;
+        tolerance = distance;
+      }
+    }
+
+    if (best != null)
+      ConnectEndpoints(placed, false, best, bestStart);
+  }
+
+  private void ConnectEndpoints(TrackPiece piece, bool pieceStart, TrackPiece other, bool otherStart)
+  {
+    if (pieceStart) piece.startOccupant = other;
+    else piece.endOccupant = other;
+    if (otherStart) other.startOccupant = piece;
+    else other.endOccupant = piece;
+
+    bool outgoing = pieceStart == piece.isReversedInChain;
+    TrackPiece before = outgoing ? piece : other;
+    TrackPiece after = outgoing ? other : piece;
+    TrackPiece oldBefore = GetRoutePrevious(after);
+    TrackPiece oldAfter = GetRouteNext(before, out bool hadForwardGap);
+    if (oldBefore != null && removedTrackLinks.TryGetValue(oldBefore, out TrackPiece gapAfter) && gapAfter == after)
+    {
+      removedTrackLinks.Remove(oldBefore);
+      if (oldBefore != before)
+        removedTrackLinks[oldBefore] = before;
+    }
+    if (hadForwardGap)
+    {
+      removedTrackLinks.Remove(before);
+      if (oldAfter != after)
+        removedTrackLinks[after] = oldAfter;
+    }
+
+    before.nextPiece = after;
+    after.previousPiece = before;
   }
 
   private void AlignPiecePointToPose(TrackPiece piece, Transform pieceAnchor, Vector3 targetPos, Quaternion targetRot)
@@ -402,8 +643,16 @@ public class TrackBuilderManager : MonoBehaviour
     piece.transform.position = targetPos - anchorOffset;
   }
 
-  private void DisconnectPiece(TrackPiece piece)
+  private void DetachWithGap(TrackPiece piece)
   {
+    TrackPiece before = GetRoutePrevious(piece);
+    TrackPiece after = GetRouteNext(piece, out _);
+    removedTrackLinks.Remove(piece);
+    if (before != null && removedTrackLinks.TryGetValue(before, out TrackPiece gapAfter) && gapAfter == piece)
+      removedTrackLinks.Remove(before);
+    if (before != null && after != null && before != after)
+      removedTrackLinks[before] = after;
+
     if (piece.startOccupant != null)
     {
       if (piece.startOccupant.startOccupant == piece) piece.startOccupant.startOccupant = null;

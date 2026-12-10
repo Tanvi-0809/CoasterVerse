@@ -74,6 +74,7 @@ public class TrackSupportGenerator : MonoBehaviour
     {
       if (spawnedSupports[i] != null)
       {
+        spawnedSupports[i].SetActive(false);
         Destroy(spawnedSupports[i]);
       }
     }
@@ -112,7 +113,7 @@ public class TrackSupportGenerator : MonoBehaviour
 
   private void TryCreatePillarAt(TrackPiece ownerPiece, Vector3 trackCenterPoint)
   {
-    Vector3 rayOrigin = trackCenterPoint - Vector3.up * 0.02f;
+    Vector3 rayOrigin = trackCenterPoint - Vector3.up * (0.02f * builder.WorldScale);
     RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, maxSupportHeight, supportSurfaceMask, QueryTriggerInteraction.Ignore);
 
     float closestDist = float.MaxValue;
@@ -131,7 +132,7 @@ public class TrackSupportGenerator : MonoBehaviour
       }
     }
 
-    if (!foundSurface || closestDist < minHeightForSupport)
+    if (!foundSurface || closestDist < minHeightForSupport * builder.WorldScale)
     {
       return;
     }
@@ -148,8 +149,8 @@ public class TrackSupportGenerator : MonoBehaviour
   private bool WouldIntersectOtherTrack(TrackPiece ownerPiece, Vector3 topPos, Vector3 bottomPos)
   {
     Vector2 pillarXZ = new Vector2(topPos.x, topPos.z);
-    float minY = bottomPos.y - 0.05f;
-    float maxY = topPos.y + 0.08f;
+    float minY = bottomPos.y - 0.05f * builder.WorldScale;
+    float maxY = topPos.y + 0.08f * builder.WorldScale;
 
     foreach (TrackPiece other in builder.placedPieces)
     {
@@ -163,7 +164,7 @@ public class TrackSupportGenerator : MonoBehaviour
         if (pt.y < minY || pt.y > maxY) continue;
 
         float horizontalDist = Vector2.Distance(pillarXZ, new Vector2(pt.x, pt.z));
-        if (horizontalDist < trackClearanceRadius)
+        if (horizontalDist < trackClearanceRadius * builder.WorldScale)
         {
           return true;
         }
@@ -175,16 +176,8 @@ public class TrackSupportGenerator : MonoBehaviour
 
   private List<Vector3> GetDensePieceSamples(TrackPiece piece)
   {
-    List<Vector3> raw = new List<Vector3>();
-    if (piece.startPoint != null) raw.Add(piece.startPoint.position);
-    if (piece.internalWaypoints != null)
-    {
-      foreach (Transform wp in piece.internalWaypoints)
-      {
-        if (wp != null) raw.Add(wp.position);
-      }
-    }
-    if (piece.endPoint != null) raw.Add(piece.endPoint.position);
+    var raw = new List<Vector3>();
+    piece.GetCenterline(raw);
 
     // Add midpoints between consecutive control points so curved/straight segments are densely checked
     List<Vector3> dense = new List<Vector3>(raw.Count * 2);
@@ -209,10 +202,14 @@ public class TrackSupportGenerator : MonoBehaviour
     pillar.name = "SupportPillar";
     pillar.transform.SetParent(supportsContainer, false);
     pillar.transform.position = (topPos + bottomPos) * 0.5f;
-    pillar.transform.localScale = new Vector3(pillarDiameter, height * 0.5f, pillarDiameter);
+    pillar.transform.localScale = new Vector3(pillarDiameter * builder.WorldScale, height * 0.5f, pillarDiameter * builder.WorldScale);
 
     Collider col = pillar.GetComponent<Collider>();
-    if (col != null) Destroy(col);
+    if (col != null)
+    {
+      col.enabled = false;
+      Destroy(col);
+    }
 
     if (pillarMaterial != null)
     {
@@ -223,11 +220,15 @@ public class TrackSupportGenerator : MonoBehaviour
     GameObject foot = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
     foot.name = "SupportFoot";
     foot.transform.SetParent(pillar.transform, false);
-    foot.transform.position = bottomPos + Vector3.up * 0.005f;
-    foot.transform.localScale = new Vector3(1.8f, 0.005f / Mathf.Max(0.01f, height * 0.5f), 1.8f);
+    foot.transform.position = bottomPos + Vector3.up * (0.005f * builder.WorldScale);
+    foot.transform.localScale = new Vector3(1.8f, 0.005f * builder.WorldScale / Mathf.Max(0.01f, height * 0.5f), 1.8f);
 
     Collider footCol = foot.GetComponent<Collider>();
-    if (footCol != null) Destroy(footCol);
+    if (footCol != null)
+    {
+      footCol.enabled = false;
+      Destroy(footCol);
+    }
 
     if (pillarMaterial != null)
     {

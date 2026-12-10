@@ -37,6 +37,12 @@ public class TrackSplineGenerator : MonoBehaviour
     if (builder == null) builder = GetComponent<TrackBuilderManager>();
     if (splineContainer == null) splineContainer = GetComponent<SplineContainer>();
 
+    if (builder == null || splineContainer == null)
+    {
+      Debug.LogError("TrackSplineGenerator: Track builder or spline container is missing.", this);
+      return null;
+    }
+
     gapStartDistances.Clear();
     gapRanges.Clear();
     isClosedLoop = false;
@@ -51,7 +57,7 @@ public class TrackSplineGenerator : MonoBehaviour
     if (chains.Count == 0)
     {
       Debug.LogWarning("TrackSplineGenerator: No track pieces placed to generate a spline.");
-      return splineContainer;
+      return null;
     }
 
     Spline mainSpline = new Spline();
@@ -86,41 +92,53 @@ public class TrackSplineGenerator : MonoBehaviour
     if (worldPoints.Count < 2)
     {
       Debug.LogWarning("TrackSplineGenerator: Not enough points to build a valid spline.");
-      return splineContainer;
+      return null;
     }
 
-    if (chains.Count == 1 && Vector3.Distance(worldPoints[0], worldPoints[worldPoints.Count - 1]) < 0.05f)
-    {
+    bool closeLoop = worldPoints.Count > 2 && chains.Count == 1 && Vector3.Distance(worldPoints[0], worldPoints[worldPoints.Count - 1]) < 0.05f;
+    if (closeLoop)
       worldPoints.RemoveAt(worldPoints.Count - 1);
-      isClosedLoop = true;
-    }
 
     for (int i = 0; i < worldPoints.Count; i++)
     {
       Vector3 localPos = splineContainer.transform.InverseTransformPoint(worldPoints[i]);
+      if (!math.all(math.isfinite((float3)localPos)))
+      {
+        Debug.LogError($"TrackSplineGenerator: Knot {i} has an invalid local position {localPos}.", this);
+        return null;
+      }
+
       BezierKnot knot = new BezierKnot(new float3(localPos.x, localPos.y, localPos.z));
       mainSpline.Add(knot, TangentMode.AutoSmooth);
     }
 
-    mainSpline.Closed = isClosedLoop;
-    splineContainer.AddSpline(mainSpline);
-    totalTrackLength = splineContainer.CalculateLength();
+    mainSpline.Closed = closeLoop;
+    // Measure both the track and the gap boundaries on the world-space spline.
+    using var worldSpline = new NativeSpline(mainSpline, splineContainer.transform.localToWorldMatrix);
+    float length = worldSpline.GetLength();
+    if (!math.isfinite(length) || length <= 0f)
+    {
+      Debug.LogError($"TrackSplineGenerator: Invalid world track length {length} ({mainSpline.Count} knots).", this);
+      return null;
+    }
 
-    // Convert knot indices directly into exact arc-length distances (meters) for Member 2's cart
+    isClosedLoop = closeLoop;
+    totalTrackLength = length;
     for (int g = 0; g < gapStartKnotIndices.Count; g++)
     {
       int startIdx = gapStartKnotIndices[g];
       int endIdx = startIdx + 1;
       if (endIdx < mainSpline.Count)
       {
-        float distStart = SplineUtility.ConvertIndexUnit(mainSpline, startIdx, PathIndexUnit.Knot, PathIndexUnit.Distance);
-        float distEnd = SplineUtility.ConvertIndexUnit(mainSpline, endIdx, PathIndexUnit.Knot, PathIndexUnit.Distance);
+        float distStart = SplineUtility.ConvertIndexUnit(worldSpline, startIdx, PathIndexUnit.Knot, PathIndexUnit.Distance);
+        float distEnd = SplineUtility.ConvertIndexUnit(worldSpline, endIdx, PathIndexUnit.Knot, PathIndexUnit.Distance);
         gapStartDistances.Add(distStart);
         gapRanges.Add(new Vector2(distStart, distEnd));
       }
     }
 
-    Debug.Log($"TrackSplineGenerator: Built spline ({worldPoints.Count} knots, {totalTrackLength:F2}m, Closed={isClosedLoop}, Gaps={gapStartDistances.Count}).");
+    splineContainer.AddSpline(mainSpline);
+    Debug.Log($"TrackSplineGenerator: Built spline ({worldPoints.Count} knots, {totalTrackLength:F2}m, Closed={isClosedLoop}, Gaps={gapStartDistances.Count}).", this);
     return splineContainer;
   }
 

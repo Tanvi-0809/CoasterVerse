@@ -762,7 +762,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: af31d39cf58ef7847a2d3225c0cc9faa, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CoasterTrackBridge
-  coasterCartObject: {fileID: 5160259808127538700, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+  coasterCartObject: {fileID: 1251025916}
 --- !u!114 &1248307550
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -788,6 +788,11 @@ MonoBehaviour:
     railColor: {r: 1, g: 0.78, b: 0.15, a: 1}
     bedColor: {r: 0.35, g: 0.22, b: 0.14, a: 1}
     supportColor: {r: 0.55, g: 0.45, b: 0.35, a: 1}
+--- !u!1 &1251025916 stripped
+GameObject:
+  m_CorrespondingSourceObject: {fileID: 5160259808127538700, guid: ec0096b3e77f045ed99a1a4b68107e48, type: 3}
+  m_PrefabInstance: {fileID: 1614846163}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &1287074189
 GameObject:
   m_ObjectHideFlags: 0

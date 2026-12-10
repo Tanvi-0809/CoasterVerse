@@ -1,5 +1,7 @@
 
 using System.Collections.Generic;
+using System.Text;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Splines;
 
@@ -51,7 +53,9 @@ public class CoasterMovement : MonoBehaviour
     private bool hasFallen;
     private bool hasStopped;
     private bool hasCrashed;
-    private bool isPrepared;
+    private Spline preparedSpline;
+    private bool loggedMovement;
+    private bool loggedStall;
     private bool isClosedLoop;
 
     void Awake()
@@ -73,65 +77,44 @@ public class CoasterMovement : MonoBehaviour
 
     void Start()
     {
-        if (track != null && !isPrepared)
-        {
-            PrepareRide();
-
-            if (autoStart)
-                StartRide();
-        }
+        if (autoStart && !IsPrepared() && GetRideSpline(track) != null)
+            StartRide();
     }
 
     // DYNAMIC TRACK INTEGRATION
 
     public void SetTrack(SplineContainer newTrack)
     {
-        Debug.Log("CoasterMovement STEP A: SetTrack entered.");
+        if (TryPrepareTrack(newTrack) && autoStart)
+            StartRide();
+    }
 
-        if (newTrack == null)
-        {
-            Debug.LogError("CoasterMovement: SetTrack received a null SplineContainer.");
-            return;
-        }
-
-        if (newTrack.Splines == null || newTrack.Splines.Count == 0 || newTrack.Splines[0] == null)
-        {
-            Debug.LogError("CoasterMovement: The supplied SplineContainer has no valid spline.");
-            return;
-        }
-
-        if (cartRigidbody == null)
-            cartRigidbody = GetComponent<Rigidbody>();
-
-        if (cartRigidbody == null)
-        {
-            Debug.LogError("CoasterMovement: Rigidbody is missing from the cart object.");
-            return;
-        }
-
+    public bool TryPrepareTrack(SplineContainer newTrack)
+    {
         track = newTrack;
         ClearTrackGaps();
+        return PrepareRide();
+    }
 
-        Debug.Log("CoasterMovement STEP B: Track assigned; preparing ride.");
-        PrepareRide();
+    public bool IsPrepared()
+    {
+        return preparedSpline != null && GetRideSpline(track) == preparedSpline;
+    }
 
-        if (!isPrepared)
-        {
-            Debug.LogError("CoasterMovement: PrepareRide did not complete; ride was not started.");
-            return;
-        }
+    static Spline GetRideSpline(SplineContainer container)
+    {
+        if (container == null)
+            return null;
 
-        if (autoStart)
-            StartRide();
-
-        Debug.Log("CoasterMovement STEP C: SetTrack completed successfully.");
+        Spline spline = container.Spline;
+        return spline != null && spline.Count >= 2 ? spline : null;
     }
 
     public void SetTrackGaps(IEnumerable<float> gapDistances)
     {
         trackGapDistances.Clear();
 
-        if (!isPrepared || track == null)
+        if (!IsPrepared())
         {
             Debug.LogWarning("SetTrackGaps: Track is not prepared; gap values were not applied.");
             return;
@@ -167,21 +150,18 @@ public class CoasterMovement : MonoBehaviour
 
     // PREPARE AND RESET CART
 
-    void PrepareRide()
+    bool PrepareRide()
     {
-        isPrepared = false;
-        Debug.Log("CoasterMovement PREPARE 1: Validating track.");
+        preparedSpline = null;
+        isRiding = false;
+        trackLength = 0f;
+        isClosedLoop = false;
 
-        if (track == null)
+        Spline spline = GetRideSpline(track);
+        if (spline == null)
         {
-            Debug.LogError("PrepareRide: Track reference is null.");
-            return;
-        }
-
-        if (track.Splines == null || track.Splines.Count == 0 || track.Splines[0] == null)
-        {
-            Debug.LogError("PrepareRide: SplineContainer has no valid spline.");
-            return;
+            Debug.LogWarning("CoasterMovement: Assign a track with at least two knots before preparing a ride.", this);
+            return false;
         }
 
         if (cartRigidbody == null)
@@ -189,21 +169,22 @@ public class CoasterMovement : MonoBehaviour
 
         if (cartRigidbody == null)
         {
-            Debug.LogError("PrepareRide: Rigidbody is missing.");
-            return;
+            Debug.LogError("CoasterMovement: Rigidbody is missing.", this);
+            return false;
         }
 
-        Debug.Log("CoasterMovement PREPARE 2: Calculating track length.");
-        trackLength = track.CalculateLength();
-
-        if (float.IsNaN(trackLength) || float.IsInfinity(trackLength) || trackLength <= 0f)
+        float length = track.CalculateLength();
+        if (!math.isfinite(length) || length <= 0f)
         {
-            Debug.LogError("PrepareRide: Invalid track length: " + trackLength);
-            return;
+            Debug.LogError($"CoasterMovement: Invalid world track length {length} for '{track.name}' ({spline.Count} knots).", this);
+            return false;
         }
 
-        Debug.Log("CoasterMovement PREPARE 3: Reading loop setting.");
-        isClosedLoop = track.Splines[0].Closed;
+        if (!TryEvaluateTrack(0f, out float3 position, out float3 tangent, out float3 up))
+            return false;
+
+        trackLength = length;
+        isClosedLoop = spline.Closed;
 
         // Refresh cached child components in case the cart hierarchy changed.
         cartColliders = GetComponentsInChildren<Collider>(true);
@@ -242,21 +223,43 @@ public class CoasterMovement : MonoBehaviour
         hasStopped = false;
         hasCrashed = false;
 
-        Debug.Log("CoasterMovement PREPARE 4: Positioning cart on spline.");
-        UpdateCartTransform(0f, true);
+        loggedMovement = false;
+        loggedStall = false;
+        ApplyCartPose(position, tangent, up, true);
+        preparedSpline = spline;
 
-        isPrepared = true;
-        Debug.Log("PrepareRide successful. Length: " + trackLength + ", Closed loop: " + isClosedLoop);
+        Debug.Log($"CoasterMovement: Prepared '{track.name}' ({spline.Count} knots, {trackLength:F2} m, closed={isClosedLoop}). Cart at {position}, tangent {tangent}, track scale {track.transform.lossyScale}, cart renderers {cartRenderers.Length}.", this);
+        return true;
     }
 
     // SIMULATION CONTROLS
 
+    internal string DescribeActivation()
+    {
+        var scene = gameObject.scene;
+        var parents = new StringBuilder();
+        for (Transform ancestor = transform.parent; ancestor != null; ancestor = ancestor.parent)
+        {
+            if (parents.Length > 0)
+                parents.Append(" -> ");
+
+            GameObject parentObject = ancestor.gameObject;
+            parents.Append($"{parentObject.name} (activeSelf={parentObject.activeSelf}, activeInHierarchy={parentObject.activeInHierarchy})");
+        }
+
+        string sceneName = scene.IsValid() ? scene.name : "<no scene>";
+        string parentStatus = parents.Length == 0 ? "<root>" : parents.ToString();
+        return $"cart='{gameObject.name}', instance ID={gameObject.GetInstanceID()}, scene='{sceneName}', " +
+            $"activeSelf={gameObject.activeSelf}, activeInHierarchy={gameObject.activeInHierarchy}, " +
+            $"enabled={enabled}, parents={parentStatus}";
+    }
+
     [ContextMenu("Start Ride")]
     public void StartRide()
     {
-        if (track == null)
+        if (!isActiveAndEnabled)
         {
-            Debug.LogWarning("Assign a track first!");
+            Debug.LogWarning($"CoasterMovement: Start blocked. {DescribeActivation()}.", this);
             return;
         }
 
@@ -266,7 +269,7 @@ public class CoasterMovement : MonoBehaviour
             return;
         }
 
-        if (isRiding)
+        if (isRiding && IsPrepared())
         {
             if (isPaused)
                 ResumeRide();
@@ -274,16 +277,13 @@ public class CoasterMovement : MonoBehaviour
             return;
         }
 
-        if (!isPrepared)
-            PrepareRide();
-
-        if (!isPrepared)
+        if (!IsPrepared() && !PrepareRide())
             return;
 
         isRiding = true;
         isPaused = false;
 
-        Debug.Log("Ride started!");
+        Debug.Log($"CoasterMovement: Ride started at {currentSpeed:F2} m/s (time scale {Time.timeScale:G}).", this);
     }
 
     // PAUSE ON TRACK OR WHILE FALLING
@@ -353,12 +353,7 @@ public class CoasterMovement : MonoBehaviour
     [ContextMenu("Restart Ride")]
     public void RestartRide()
     {
-        if (track == null)
-            return;
-
-        PrepareRide();
-
-        if (!isPrepared)
+        if (!isActiveAndEnabled || !PrepareRide())
             return;
 
         isRiding = true;
@@ -375,13 +370,19 @@ public class CoasterMovement : MonoBehaviour
             hasFallen || hasStopped || hasCrashed)
             return;
 
-        float t = GetTrackT(distanceTravelled);
-        Vector3 direction = track.EvaluateTangent(t);
-
-        if (direction.sqrMagnitude < 0.0001f)
+        if (!IsPrepared())
+        {
+            StopRide("CoasterMovement: The prepared spline was removed or replaced during the ride.");
             return;
+        }
 
-        direction.Normalize();
+        if (!TryEvaluateTrack(GetTrackT(distanceTravelled), out _, out float3 tangent, out _))
+        {
+            StopRide("CoasterMovement: Ride stopped after an invalid spline sample.");
+            return;
+        }
+
+        Vector3 direction = math.normalize(tangent);
 
         float gravityAcceleration =
             -gravity * direction.y;
@@ -399,6 +400,7 @@ public class CoasterMovement : MonoBehaviour
             distanceTravelled +
             currentSpeed * Time.deltaTime;
 
+        float previousDistance = distanceTravelled;
         float crossedGap;
 
         // Real gaps provided by Member 1.
@@ -439,13 +441,32 @@ public class CoasterMovement : MonoBehaviour
             distanceTravelled = 0f;
             currentSpeed = 0f;
 
-            UpdateCartTransform(0f, true);
-
-            StopRide("Closed loop completed!");
+            if (UpdateCartTransform(0f, true))
+                StopRide("Closed loop completed!");
+            else
+                StopRide("CoasterMovement: Could not return the cart to the station.");
             return;
         }
 
-        UpdateCartTransform(distanceTravelled, false);
+        Vector3 previousPosition = transform.position;
+        if (!UpdateCartTransform(distanceTravelled, false))
+        {
+            StopRide("CoasterMovement: Ride stopped after an invalid cart pose.");
+            return;
+        }
+
+        bool positionChanged = (transform.position - previousPosition).sqrMagnitude > 0f;
+        if (!loggedMovement && positionChanged)
+        {
+            loggedMovement = true;
+            Debug.Log($"CoasterMovement: Cart moved from {previousPosition.ToString("F4")} to {transform.position.ToString("F4")} at distance {distanceTravelled:F3} m (speed {currentSpeed:F2} m/s).", this);
+        }
+
+        if (!loggedStall && !positionChanged)
+        {
+            loggedStall = true;
+            Debug.LogWarning($"CoasterMovement: Cart position stayed at {transform.position.ToString("F4")} (distance {previousDistance:F4} to {distanceTravelled:F4} m, speed {currentSpeed:F2} m/s, deltaTime {Time.deltaTime:G}, tangent Y {direction.y:F3}).", this);
+        }
 
         if (!isClosedLoop &&
             distanceTravelled >= trackLength &&
@@ -525,52 +546,55 @@ public class CoasterMovement : MonoBehaviour
 
     float GetTrackT(float distance)
     {
-        if (track == null || track.Splines == null || track.Splines.Count == 0 || track.Splines[0] == null || trackLength <= 0f)
-            return 0f;
-
-        return SplineUtility.GetNormalizedInterpolation(
-            track.Splines[0],
-            Mathf.Clamp(distance, 0f, trackLength),
-            PathIndexUnit.Distance
-        );
+        // SplineContainer evaluates normalized arc length in world space for
+        // non-uniform scale. Under uniform scale the normalized ratio is unchanged.
+        return Mathf.Clamp01(distance / trackLength);
     }
 
     // CART POSITION AND BANKING
 
-    void UpdateCartTransform(
-        float distance,
-        bool instantRotation)
+    bool TryEvaluateTrack(float t, out float3 position, out float3 tangent, out float3 up)
     {
-        if (track == null || track.Splines == null || track.Splines.Count == 0 || track.Splines[0] == null)
+        bool evaluated = track.Evaluate(t, out position, out tangent, out up);
+        if (evaluated && math.all(math.isfinite(position)) && math.all(math.isfinite(tangent)))
         {
-            Debug.LogError("UpdateCartTransform: Track or spline is missing.");
-            return;
+            // Linear knots can have a zero derivative exactly at a knot.
+            if (math.lengthsq(tangent) == 0f)
+            {
+                float nearbyT = t < 1f ? Mathf.Min(t + 0.0001f, 1f) : t - 0.0001f;
+                tangent = track.EvaluateTangent(nearbyT);
+            }
+
+            float magnitudeSquared = math.lengthsq(tangent);
+            if (math.isfinite(magnitudeSquared) && magnitudeSquared > 0f)
+                return true;
         }
 
-        float t = GetTrackT(distance);
+        Debug.LogError($"CoasterMovement: Invalid world spline sample on '{track.name}' at t={t:G} (position {position}, tangent {tangent}).", this);
+        return false;
+    }
 
-        Vector3 position = track.EvaluatePosition(t);
-        Vector3 forward = track.EvaluateTangent(t);
+    bool UpdateCartTransform(float distance, bool instantRotation)
+    {
+        if (!TryEvaluateTrack(GetTrackT(distance), out float3 position, out float3 tangent, out float3 up))
+            return false;
 
+        ApplyCartPose(position, tangent, up, instantRotation);
+        return true;
+    }
+
+    void ApplyCartPose(Vector3 position, float3 tangent, Vector3 splineUp, bool instantRotation)
+    {
         transform.position = position;
-
-        if (forward.sqrMagnitude < 0.0001f)
-            return;
-
-        forward.Normalize();
+        Vector3 forward = math.normalize(tangent);
 
         if (currentSpeed < 0f)
             forward = -forward;
 
         Vector3 up = Vector3.up;
 
-        if (followTrackBanking)
-        {
-            Vector3 splineUp = track.EvaluateUpVector(t);
-
-            if (splineUp.sqrMagnitude > 0.0001f)
-                up = splineUp.normalized;
-        }
+        if (followTrackBanking && math.all(math.isfinite((float3)splineUp)) && splineUp.sqrMagnitude > 0.0001f)
+            up = splineUp.normalized;
 
         up = Vector3.ProjectOnPlane(up, forward);
 
@@ -620,12 +644,17 @@ public class CoasterMovement : MonoBehaviour
     {
         distanceTravelled = gapDistance;
 
-        UpdateCartTransform(distanceTravelled, true);
+        if (!TryEvaluateTrack(GetTrackT(distanceTravelled), out float3 position, out float3 tangent, out float3 up))
+        {
+            StopRide("CoasterMovement: Could not evaluate the pose at the track gap.");
+            return;
+        }
 
-        ReleaseCart();
+        ApplyCartPose(position, tangent, up, true);
+        ReleaseCart((Vector3)math.normalize(tangent) * currentSpeed);
     }
 
-    void ReleaseCart()
+    void ReleaseCart(Vector3 releaseVelocity)
     {
         if (hasFallen || cartRigidbody == null)
             return;
@@ -633,15 +662,6 @@ public class CoasterMovement : MonoBehaviour
         hasFallen = true;
         isRiding = false;
         isPaused = false;
-
-        float t = GetTrackT(distanceTravelled);
-        Vector3 direction = track.EvaluateTangent(t);
-
-        if (direction.sqrMagnitude < 0.0001f)
-            direction = track.transform.forward;
-
-        Vector3 releaseVelocity =
-            direction.normalized * currentSpeed;
 
         cartRigidbody.isKinematic = false;
         cartRigidbody.useGravity = true;

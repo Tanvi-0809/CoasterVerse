@@ -37,6 +37,25 @@ public class CoasterMovement : MonoBehaviour
     private float distanceTravelled;
     private float trackLength;
     private float rideScale = 1f;
+    private float launchSpeedMultiplier = 1f;
+    private float maximumRideSpeed = float.PositiveInfinity;
+    private ParticleSystem activeCrashEffect;
+
+    internal void ClearCrashEffect()
+    {
+        if (activeCrashEffect == null)
+            return;
+
+        activeCrashEffect.gameObject.SetActive(false);
+        Destroy(activeCrashEffect.gameObject);
+        activeCrashEffect = null;
+    }
+
+    internal void ConfigureRideSpeed(float launchMultiplier, float speedLimit)
+    {
+        launchSpeedMultiplier = launchMultiplier;
+        maximumRideSpeed = speedLimit;
+    }
     private Vector3 originalCartScale;
     private bool hasOriginalScale;
 
@@ -210,6 +229,7 @@ public class CoasterMovement : MonoBehaviour
         if (!TryEvaluateTrack(0f, out float3 position, out float3 tangent, out float3 up))
             return false;
 
+        ClearCrashEffect();
         trackLength = length;
         isClosedLoop = spline.Closed;
 
@@ -240,7 +260,7 @@ public class CoasterMovement : MonoBehaviour
         }
 
         distanceTravelled = 0f;
-        currentSpeed = initialSpeed * rideScale;
+        currentSpeed = Mathf.Clamp(initialSpeed * rideScale * launchSpeedMultiplier, -maximumRideSpeed, maximumRideSpeed);
         savedFallVelocity = Vector3.zero;
         savedAngularVelocity = Vector3.zero;
 
@@ -422,6 +442,8 @@ public class CoasterMovement : MonoBehaviour
             0f,
             friction * rideScale * Time.deltaTime
         );
+
+        currentSpeed = Mathf.Clamp(currentSpeed, -maximumRideSpeed, maximumRideSpeed);
 
         float nextDistance =
             distanceTravelled +
@@ -745,6 +767,7 @@ public class CoasterMovement : MonoBehaviour
                 }
             }
 
+            activeCrashEffect = effect;
             effect.gameObject.SetActive(true);
             effect.Play();
 

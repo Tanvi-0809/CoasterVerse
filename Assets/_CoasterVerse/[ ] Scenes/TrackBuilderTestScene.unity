@@ -607,6 +607,7 @@ GameObject:
   - component: {fileID: 1248307550}
   - component: {fileID: 1248307549}
   - component: {fileID: 887641209}
+  - component: {fileID: 887641210}
   m_Layer: 0
   m_Name: TrackBuilder
   m_TagString: Untagged
@@ -630,6 +631,26 @@ MonoBehaviour:
   mediumScale: 0.5
   desktopStart: 2
   questStart: 0
+--- !u!114 &887641210
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1248307542}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5a35ce815e8f481bb65cb4bf90450fc7, type: 3}
+  m_Name: ""
+  m_EditorClassIdentifier: Assembly-CSharp::ImmersiveRideController
+  desktopCamera: {fileID: 1428835196}
+  lifeSizeScale: 4
+  seatedEyeOffset: {x: 0, y: 0.85, z: 0.04}
+  launchSpeedMultiplier: 0.6
+  maximumSpeedMetresPerSecond: 16
+  reduceBanking: 1
+  reducedBanking: 0.2
+  rotationResponse: 12
 --- !u!114 &1248307543
 MonoBehaviour:
   m_ObjectHideFlags: 0

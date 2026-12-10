@@ -21,7 +21,7 @@ public class TrackScaleManager : MonoBehaviour
 
     public float CurrentScale => builder != null ? builder.WorldScale : 1f;
     public bool CanChangeScale => builder != null && builder.IsBuildModeActive && !builder.IsMovingPiece &&
-        (bridge == null || !bridge.IsRideMode);
+        (bridge == null || (!bridge.IsRideMode && !bridge.IsImmersiveRide));
 
     private void Awake()
     {
@@ -49,13 +49,24 @@ public class TrackScaleManager : MonoBehaviour
 
     public bool TrySetScale(float scale)
     {
-        if (!CanChangeScale || float.IsNaN(scale) || float.IsInfinity(scale) || scale < 0.05f)
+        return CanChangeScale && ApplyScale(scale, true);
+    }
+
+    internal bool ApplyImmersiveScale(float scale)
+    {
+        return bridge != null && bridge.IsImmersiveRide && !bridge.IsRideMode &&
+            builder.IsBuildModeActive && !builder.IsMovingPiece && ApplyScale(scale, false);
+    }
+
+    private bool ApplyScale(float scale, bool refreshSpline)
+    {
+        if (float.IsNaN(scale) || float.IsInfinity(scale) || scale < 0.05f)
             return false;
 
         builder.ApplyGeometryScale(scale);
         if (bridge != null)
             bridge.ApplyCartScale(scale);
-        if (splineGenerator != null && splineGenerator.totalTrackLength > 0f)
+        if (refreshSpline && splineGenerator != null && splineGenerator.totalTrackLength > 0f)
             splineGenerator.GenerateTrackSpline();
         return true;
     }

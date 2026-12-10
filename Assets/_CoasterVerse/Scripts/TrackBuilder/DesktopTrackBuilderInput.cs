@@ -19,6 +19,7 @@ public class DesktopTrackBuilderInput : MonoBehaviour
   public bool BlocksCameraNavigation { get; private set; }
   private WorkshopMenu workshopMenu;
   private WorkshopMenuTitleDrag titleDrag;
+  private int suppressedFrame = -1;
   private InputAction leftMouse;
   private Vector2? leftPressPosition;
   private Vector2? leftReleasePosition;
@@ -94,8 +95,25 @@ public class DesktopTrackBuilderInput : MonoBehaviour
     }
   }
 
+  internal void SuppressInteractionThisFrame()
+  {
+    suppressedFrame = Time.frameCount;
+    leftPressPosition = leftReleasePosition = null;
+  }
+
   private void Update()
   {
+    if (suppressedFrame == Time.frameCount || (bridge != null && bridge.IsImmersiveRide))
+    {
+      leftPressPosition = leftReleasePosition = null;
+      if (titleDrag != null)
+        titleDrag.EndDrag();
+      titleDrag = null;
+      previouslyOverUI = false;
+      BlocksCameraNavigation = true;
+      return;
+    }
+
     Mouse mouse = Mouse.current;
     Keyboard kb = Keyboard.current;
     Vector2 mousePos = mouse != null ? mouse.position.ReadValue() : Vector2.zero;

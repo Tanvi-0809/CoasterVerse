@@ -193,8 +193,8 @@ public static class WorkshopMenuGenerator
             ui.pauseLabel = ui.pause.GetComponentInChildren<Text>();
             ui.restart = ButtonAt(controls, "Restart ride", "Restart", 18, 430, 216, 47, menu.RestartRide);
             ui.returnToBuild = ButtonAt(controls, "Return to build mode", "Return to Build Mode", 246, 430, 216, 47, menu.ReturnToBuild);
-            Button immersive = ButtonAt(controls, "Immersive ride unavailable", "Enter Immersive Ride  ·  Unavailable", 18, 485, 444, 32);
-            immersive.interactable = false;
+            ui.immersive = ButtonAt(controls, "Enter Immersive Ride", "Enter Immersive Ride", 18, 482, 444, 38, menu.EnterImmersiveRide);
+            ui.immersive.interactable = false;
 
             AddPanelControls(rootRect, menu);
             AddScaleControls(rootRect, menu);
@@ -238,6 +238,16 @@ public static class WorkshopMenuGenerator
             var rootRect = (RectTransform)root.transform;
             rootRect.sizeDelta = new Vector2(Width, Height);
             AddPanelControls(rootRect, menu);
+            Transform controls = rootRect.Find("Panel Content/Build and ride controls");
+            Transform legacyButton = controls.Find("Immersive ride unavailable");
+            if (legacyButton != null)
+            {
+                Button button = legacyButton.GetComponent<Button>();
+                button.name = "Enter Immersive Ride";
+                button.GetComponentInChildren<Text>().text = "Enter Immersive Ride";
+                UnityEventTools.AddPersistentListener(button.onClick, menu.EnterImmersiveRide);
+                menu.ConfigureGeneratedImmersiveButton(button);
+            }
             AddScaleControls(rootRect, menu);
             return PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
         }

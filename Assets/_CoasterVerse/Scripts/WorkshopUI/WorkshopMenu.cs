@@ -32,6 +32,7 @@ public class WorkshopMenu : MonoBehaviour
         public Button pause;
         public Button restart;
         public Button returnToBuild;
+        public Button immersive;
     }
 
     [SerializeField] private TrackBuilderManager builder;
@@ -54,6 +55,7 @@ public class WorkshopMenu : MonoBehaviour
     private CoasterTrackBridge bridge;
     private TrackAppearanceCustomizer appearance;
     private TrackScaleManager scaleManager;
+    private ImmersiveRideController immersiveRide;
     private Text placeToolLabel;
     private GameObject cartObject;
     private CoasterMovement cart;
@@ -72,6 +74,8 @@ public class WorkshopMenu : MonoBehaviour
         panelContent = content;
         visibilityLabel = toggleLabel;
     }
+
+    public void ConfigureGeneratedImmersiveButton(Button button) => view.immersive = button;
 
     public void ConfigureGeneratedScaleButtons(Button[] buttons) => scaleButtons = buttons;
 
@@ -104,6 +108,9 @@ public class WorkshopMenu : MonoBehaviour
         bridge = builder != null ? builder.GetComponent<CoasterTrackBridge>() : null;
         appearance = builder != null ? builder.GetComponent<TrackAppearanceCustomizer>() : null;
         scaleManager = builder != null ? builder.GetComponent<TrackScaleManager>() : null;
+        immersiveRide = builder != null ? builder.GetComponent<ImmersiveRideController>() : null;
+        if (immersiveRide != null)
+            immersiveRide.AttachWorkshop(this);
         if (view != null && view.placeTool != null)
             placeToolLabel = view.placeTool.GetComponentInChildren<Text>();
         eventCamera = inputCamera;
@@ -303,6 +310,12 @@ public class WorkshopMenu : MonoBehaviour
         }
     }
 
+    public void EnterImmersiveRide()
+    {
+        if (immersiveRide != null)
+            immersiveRide.TryEnterImmersiveRide();
+    }
+
     public void StartRide()
     {
         if (bridge != null && CanBuild && builder.HasValidTrack && !builder.IsMovingPiece)
@@ -438,6 +451,8 @@ public class WorkshopMenu : MonoBehaviour
         view.pauseLabel.text = paused ? "Resume" : "Pause";
         view.restart.interactable = riding;
         view.returnToBuild.interactable = riding;
+        if (view.immersive != null)
+            view.immersive.interactable = immersiveRide != null && immersiveRide.CanEnter;
         if (scaleButtons != null)
         {
             for (int i = 0; i < scaleButtons.Length; i++)

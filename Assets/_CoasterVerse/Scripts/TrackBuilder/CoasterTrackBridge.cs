@@ -13,8 +13,46 @@ public class CoasterTrackBridge : MonoBehaviour
     private TrackBuilderManager builder;
     private CoasterMovement coasterMovement;
     private bool isRideMode;
+    private ImmersiveRideController immersiveOwner;
 
     public bool IsRideMode => isRideMode;
+    public bool IsImmersiveRide => immersiveOwner != null;
+
+    internal bool ClaimImmersiveRide(ImmersiveRideController owner)
+    {
+        if (owner == null || IsRideMode || IsImmersiveRide)
+            return false;
+
+        immersiveOwner = owner;
+        return true;
+    }
+
+    internal bool StartImmersiveRide(ImmersiveRideController owner)
+    {
+        if (immersiveOwner != owner || owner == null || isRideMode)
+            return false;
+
+        StartRideCore();
+        return isRideMode;
+    }
+
+    internal bool RestartImmersiveRide(ImmersiveRideController owner)
+    {
+        if (immersiveOwner != owner || owner == null)
+            return false;
+
+        RestartRideCore();
+        return isRideMode;
+    }
+
+    internal void EndImmersiveRide(ImmersiveRideController owner)
+    {
+        if (immersiveOwner != owner)
+            return;
+
+        immersiveOwner = null;
+        ReturnToBuildModeCore();
+    }
 
     private void Awake()
     {
@@ -36,6 +74,12 @@ public class CoasterTrackBridge : MonoBehaviour
 
     [ContextMenu("Build & Start Coaster Ride")]
     public void BuildAndStartRide()
+    {
+        if (!IsImmersiveRide)
+            StartRideCore();
+    }
+
+    private void StartRideCore()
     {
         if (builder == null)
             builder = GetComponent<TrackBuilderManager>();
@@ -116,13 +160,13 @@ public class CoasterTrackBridge : MonoBehaviour
         finally
         {
             if (restoreBuildMode && !isRideMode)
-                ReturnToBuildMode();
+                ReturnToBuildModeCore();
         }
     }
 
     public void TogglePauseRide()
     {
-        if (!isRideMode || coasterMovement == null)
+        if (!isRideMode || IsImmersiveRide || coasterMovement == null)
             return;
 
         if (coasterMovement.IsPaused())
@@ -132,6 +176,12 @@ public class CoasterTrackBridge : MonoBehaviour
     }
 
     public void RestartRide()
+    {
+        if (!IsImmersiveRide)
+            RestartRideCore();
+    }
+
+    private void RestartRideCore()
     {
         if (!isRideMode || coasterMovement == null)
             return;
@@ -149,13 +199,19 @@ public class CoasterTrackBridge : MonoBehaviour
             if (coasterMovement == null || !coasterMovement.IsRiding() ||
                 !coasterMovement.IsPrepared() || !coasterMovement.isActiveAndEnabled)
             {
-                ReturnToBuildMode();
+                ReturnToBuildModeCore();
             }
         }
     }
 
     [ContextMenu("Return to Build Mode")]
     public void ReturnToBuildMode()
+    {
+        if (!IsImmersiveRide)
+            ReturnToBuildModeCore();
+    }
+
+    private void ReturnToBuildModeCore()
     {
         isRideMode = false;
         try

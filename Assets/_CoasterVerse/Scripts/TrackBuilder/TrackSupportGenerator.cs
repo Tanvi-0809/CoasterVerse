@@ -114,7 +114,7 @@ public class TrackSupportGenerator : MonoBehaviour
   private void TryCreatePillarAt(TrackPiece ownerPiece, Vector3 trackCenterPoint)
   {
     Vector3 rayOrigin = trackCenterPoint - Vector3.up * (0.02f * builder.WorldScale);
-    RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, maxSupportHeight, supportSurfaceMask, QueryTriggerInteraction.Ignore);
+    RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, maxSupportHeight * Mathf.Max(1f, builder.WorldScale), supportSurfaceMask, QueryTriggerInteraction.Ignore);
 
     float closestDist = float.MaxValue;
     Vector3 bestHitPoint = Vector3.zero;

@@ -27,6 +27,7 @@ public class DesktopCameraController : MonoBehaviour
     private bool looking;
     private bool running;
     private bool started;
+    private bool rideViewActive;
     private GameObject workshopRecovery;
 
     public static bool SupportsDesktopNavigation
@@ -123,12 +124,26 @@ public class DesktopCameraController : MonoBehaviour
             Destroy(workshopRecovery);
     }
 
+    internal void SetRideViewActive(bool active)
+    {
+        rideViewActive = active;
+        looking = false;
+        if (workshopRecovery != null)
+        {
+            workshopRecovery.GetComponent<Canvas>().enabled = !active;
+            workshopRecovery.GetComponent<UnityEngine.UI.GraphicRaycaster>().enabled = !active;
+        }
+
+        if (running)
+            StopMotion();
+    }
+
     // The builder resolves the current frame's menu interaction before the camera moves.
     private void LateUpdate()
     {
         Mouse mouse = Mouse.current;
         Keyboard keyboard = Keyboard.current;
-        if (!running || keyboard == null || mouse == null ||
+        if (!running || rideViewActive || keyboard == null || mouse == null ||
             builderInput == null || !builderInput.isActiveAndEnabled)
             return;
 

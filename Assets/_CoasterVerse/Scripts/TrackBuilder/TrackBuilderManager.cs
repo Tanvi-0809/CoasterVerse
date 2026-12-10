@@ -53,6 +53,7 @@ public class TrackBuilderManager : MonoBehaviour
   private TrackSupportGenerator supportGenerator;
   private TrackSplineGenerator splineGenerator;
   private TrackAppearanceCustomizer appearanceCustomizer;
+  private CoasterTrackBridge rideBridge;
 
   public bool HasValidTrack => placedPieces.Count > 0;
   public int PieceCount => placedPieces.Count;
@@ -139,6 +140,7 @@ public class TrackBuilderManager : MonoBehaviour
     supportGenerator = GetComponent<TrackSupportGenerator>();
     splineGenerator = GetComponent<TrackSplineGenerator>();
     appearanceCustomizer = GetComponent<TrackAppearanceCustomizer>();
+    rideBridge = GetComponent<CoasterTrackBridge>();
   }
 
   private void Start()
@@ -175,6 +177,12 @@ public class TrackBuilderManager : MonoBehaviour
   /// </summary>
   public void SetTrackWorldAnchor(Vector3 worldPosition, Quaternion worldRotation)
   {
+    if (rideBridge == null || !rideBridge.IsImmersiveRide)
+      SetRideWorldAnchor(worldPosition, worldRotation);
+  }
+
+  internal void SetRideWorldAnchor(Vector3 worldPosition, Quaternion worldRotation)
+  {
     transform.SetPositionAndRotation(worldPosition, worldRotation);
     InvalidatePlacementPreview();
     RefreshSupports();
@@ -195,7 +203,7 @@ public class TrackBuilderManager : MonoBehaviour
 
   public void SelectPrefab(int index)
   {
-    if (index < 0 || index >= availablePrefabs.Count ||
+    if (!isBuildModeActive || index < 0 || index >= availablePrefabs.Count ||
         availablePrefabs[index] == null || !availablePrefabs[index].HasConnectionPoints)
       return;
 
@@ -206,6 +214,9 @@ public class TrackBuilderManager : MonoBehaviour
 
   public void RotatePreview(float direction = 1f)
   {
+    if (!isBuildModeActive)
+      return;
+
     manualYawOffset = Mathf.Repeat(manualYawOffset + rotationStep * direction, 360f);
     InvalidatePlacementPreview();
   }

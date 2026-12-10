@@ -1086,6 +1086,7 @@ MonoBehaviour:
     pause: {fileID: 2822812510171236534}
     restart: {fileID: 7810893475778036003}
     returnToBuild: {fileID: 6028205529144896755}
+    immersive: {fileID: 8802234769816233106}
   panelContent: {fileID: 2870012656963298276}
   visibilityLabel: {fileID: 3056853326256930658}
   scaleButtons:
@@ -3303,7 +3304,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "Enter Immersive Ride  \xB7  Unavailable"
+  m_Text: Enter Immersive Ride
 --- !u!1 &3621078241885474699
 GameObject:
   m_ObjectHideFlags: 0
@@ -6796,7 +6797,7 @@ GameObject:
   - component: {fileID: 6952071429552895262}
   - component: {fileID: 8802234769816233106}
   m_Layer: 0
-  m_Name: Immersive ride unavailable
+  m_Name: Enter Immersive Ride
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -6903,7 +6904,19 @@ MonoBehaviour:
   m_TargetGraphic: {fileID: 6952071429552895262}
   m_OnClick:
     m_PersistentCalls:
-      m_Calls: []
+      m_Calls:
+      - m_Target: {fileID: 471969007760208076}
+        m_TargetAssemblyTypeName: WorkshopMenu, Assembly-CSharp
+        m_MethodName: EnterImmersiveRide
+        m_Mode: 0
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName:
+          m_IntArgument: 0
+          m_FloatArgument: 0
+          m_StringArgument:
+          m_BoolArgument: 0
+        m_CallState: 2
 --- !u!1 &7291835066767455296
 GameObject:
   m_ObjectHideFlags: 0

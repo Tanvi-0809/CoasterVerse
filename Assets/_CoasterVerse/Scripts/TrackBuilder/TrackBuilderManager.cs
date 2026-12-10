@@ -49,6 +49,9 @@ public class TrackBuilderManager : MonoBehaviour
 
   public bool HasValidTrack => placedPieces.Count > 0;
   public int PieceCount => placedPieces.Count;
+  public int SelectedPrefabIndex => selectedPrefabIndex;
+  public bool IsBuildModeActive => isBuildModeActive;
+  public bool IsMovingPiece => movingExistingPiece != null;
 
   private void Awake()
   {
@@ -109,7 +112,7 @@ public class TrackBuilderManager : MonoBehaviour
 
   public void SelectPrefab(int index)
   {
-    if (index < 0 || index >= availablePrefabs.Count) return;
+    if (index < 0 || index >= availablePrefabs.Count || availablePrefabs[index] == null) return;
 
     if (movingExistingPiece != null)
     {
@@ -267,6 +270,12 @@ public class TrackBuilderManager : MonoBehaviour
       if (placedPieces[i] != null) Destroy(placedPieces[i].gameObject);
     }
     placedPieces.Clear();
+    if (movingExistingPiece != null)
+    {
+      movingExistingPiece = null;
+      if (isBuildModeActive)
+        SelectPrefab(selectedPrefabIndex);
+    }
     RefreshSupports();
   }
 

@@ -920,6 +920,55 @@ MonoBehaviour:
   m_ShadowLayerMask: 1
   m_RenderingLayers: 1
   m_ShadowRenderingLayers: 1
+--- !u!1001 &1303710700
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 471969007760208076, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
+      propertyPath: head
+      value: ""
+      objectReference: {fileID: 1428835197}
+    - target: {fileID: 471969007760208076, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
+      propertyPath: builder
+      value: ""
+      objectReference: {fileID: 1248307544}
+    - target: {fileID: 471969007760208076, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
+      propertyPath: eventCamera
+      value: ""
+      objectReference: {fileID: 1428835196}
+    - target: {fileID: 6439304094120959054, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: -2.1378202
+      objectReference: {fileID: 0}
+    - target: {fileID: 6439304094120959054, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 0.9063079
+      objectReference: {fileID: 0}
+    - target: {fileID: 6439304094120959054, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0.42261827
+      objectReference: {fileID: 0}
+    - target: {fileID: 6439304094120959054, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
+      propertyPath: m_AnchoredPosition.x
+      value: 0.63385326
+      objectReference: {fileID: 0}
+    - target: {fileID: 6439304094120959054, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
+      propertyPath: m_AnchoredPosition.y
+      value: 3.0321896
+      objectReference: {fileID: 0}
+    - target: {fileID: 6628336475435716512, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
+      propertyPath: m_Camera
+      value: ""
+      objectReference: {fileID: 1428835196}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: fe56a2ddef1ba41a4ade20ac68ebce53, type: 3}
 --- !u!1 &1314735576
 GameObject:
   m_ObjectHideFlags: 0
@@ -971,6 +1020,7 @@ GameObject:
   - component: {fileID: 1428835196}
   - component: {fileID: 1428835195}
   - component: {fileID: 1428835198}
+  - component: {fileID: 1428835199}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -1096,6 +1146,25 @@ MonoBehaviour:
     m_VarianceClampScale: 0.9
     m_ContrastAdaptiveSharpening: 0
   m_Version: 2
+--- !u!114 &1428835199
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1428835194}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7975896021a2f402794b22fdc06050ad, type: 3}
+  m_Name: ""
+  m_EditorClassIdentifier: Assembly-CSharp::DesktopCameraController
+  builderInput: {fileID: 1248307543}
+  moveSpeed: 3
+  lookSensitivity: 0.18
+  zoomStep: 0.55
+  movementSmoothTime: 0.12
+  rotationResponse: 16
+  desktopRenderPriority: 10
 --- !u!1 &1460217332
 GameObject:
   m_ObjectHideFlags: 0
@@ -1945,3 +2014,4 @@ SceneRoots:
   - {fileID: 508150541}
   - {fileID: 1719893214}
   - {fileID: 1614846163}
+  - {fileID: 1303710700}

@@ -1,5 +1,8 @@
+
+using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using UnityEngine;
 using UnityEngine.Splines;
 
@@ -7,144 +10,251 @@ using UnityEngine.Splines;
 [RequireComponent(typeof(TrackSplineGenerator))]
 public class CoasterTrackBridge : MonoBehaviour
 {
-  [Header("Member 2 Cart Reference")]
-  [Tooltip("Assign the Coaster Cart GameObject (with Member 2's CoasterMovement component).")]
-  public GameObject coasterCartObject;
+    [Header("Member 2 Cart Reference")]
+    public GameObject coasterCartObject;
 
-  private TrackBuilderManager builder;
-  private Component coasterMovement;
-  private MethodInfo setTrackMethod;
-  private MethodInfo setTrackGapsMethod;
-  private MethodInfo startRideMethod;
-  private MethodInfo pauseRideMethod;
-  private MethodInfo resumeRideMethod;
-  private MethodInfo restartRideMethod;
+    private TrackBuilderManager builder;
+    private Component coasterMovement;
 
-  private bool isRideMode = false;
-  private bool isPaused = false;
+    private MethodInfo setTrackMethod;
+    private MethodInfo setTrackGapsMethod;
+    private MethodInfo startRideMethod;
+    private MethodInfo pauseRideMethod;
+    private MethodInfo resumeRideMethod;
+    private MethodInfo restartRideMethod;
 
-  public bool IsRideMode => isRideMode;
+    private bool isRideMode;
+    private bool isPaused;
 
-  private void Awake()
-  {
-    builder = GetComponent<TrackBuilderManager>();
-    CacheCartMethods();
-  }
+    public bool IsRideMode => isRideMode;
 
-  public void AssignCartObject(GameObject cartObj)
-  {
-    coasterCartObject = cartObj;
-    CacheCartMethods();
-  }
-
-  private void CacheCartMethods()
-  {
-    coasterMovement = null;
-    if (coasterCartObject == null) return;
-
-    foreach (Component comp in coasterCartObject.GetComponents<Component>())
+    private void Awake()
     {
-      if (comp != null && comp.GetType().Name == "CoasterMovement")
-      {
-        coasterMovement = comp;
-        break;
-      }
+        builder = GetComponent<TrackBuilderManager>();
+
+        if (builder == null)
+            Debug.LogError("CoasterTrackBridge: TrackBuilderManager missing!");
+
+        CacheCartMethods();
     }
 
-    if (coasterMovement != null)
+    public void AssignCartObject(GameObject cartObj)
     {
-      System.Type type = coasterMovement.GetType();
-      setTrackMethod = type.GetMethod("SetTrack", BindingFlags.Public | BindingFlags.Instance);
-      setTrackGapsMethod = type.GetMethod("SetTrackGaps", BindingFlags.Public | BindingFlags.Instance);
-      startRideMethod = type.GetMethod("StartRide", BindingFlags.Public | BindingFlags.Instance);
-      pauseRideMethod = type.GetMethod("PauseRide", BindingFlags.Public | BindingFlags.Instance);
-      resumeRideMethod = type.GetMethod("ResumeRide", BindingFlags.Public | BindingFlags.Instance);
-      restartRideMethod = type.GetMethod("RestartRide", BindingFlags.Public | BindingFlags.Instance);
-    }
-  }
-
-  // --- PUBLIC BRIDGE API FOR MEMBER 3 (QUEST UI) & DESKTOP TESTER ---
-
-  /// <summary>
-  /// Finalizes supports & spline, hides the ghost preview, sends track + gaps to Member 2's cart, and starts the ride.
-  /// </summary>
-  [ContextMenu("Build & Start Coaster Ride")]
-  public void BuildAndStartRide()
-  {
-    if (!builder.HasValidTrack)
-    {
-      Debug.LogWarning("CoasterTrackBridge: Place at least one track piece before starting the ride!");
-      return;
+        coasterCartObject = cartObj;
+        CacheCartMethods();
     }
 
-    SplineContainer generatedSpline = builder.FinalizeTrackForRide(out List<float> gapDistances);
-    if (generatedSpline == null) return;
-
-    isRideMode = true;
-    isPaused = false;
-    builder.SetBuildModeActive(false);
-
-    if (coasterMovement == null) CacheCartMethods();
-
-    if (coasterMovement != null)
+    private void CacheCartMethods()
     {
-      coasterCartObject.SetActive(true);
+        coasterMovement = null;
 
-      // IMPORTANT: Member 2's SetTrack() clears gaps, so always call SetTrack() first, then SetTrackGaps()
-      setTrackMethod?.Invoke(coasterMovement, new object[] { generatedSpline });
-      setTrackGapsMethod?.Invoke(coasterMovement, new object[] { gapDistances });
-      startRideMethod?.Invoke(coasterMovement, null);
+        setTrackMethod = null;
+        setTrackGapsMethod = null;
+        startRideMethod = null;
+        pauseRideMethod = null;
+        resumeRideMethod = null;
+        restartRideMethod = null;
 
-      Debug.Log($"CoasterTrackBridge: Sent spline + {gapDistances.Count} gap(s) to CoasterMovement and started ride!");
-    }
-    else
-    {
-      Debug.Log($"CoasterTrackBridge: Generated spline + {gapDistances.Count} gap(s). (Assign CoasterCartObject to launch Member 2's cart.)");
-    }
-  }
+        if (coasterCartObject == null)
+        {
+            Debug.LogError("CoasterTrackBridge: Coaster Cart Object is not assigned!");
+            return;
+        }
 
-  public void TogglePauseRide()
-  {
-    if (!isRideMode || coasterMovement == null) return;
+        foreach (Component comp in coasterCartObject.GetComponents<Component>())
+        {
+            if (comp != null && comp.GetType().Name == "CoasterMovement")
+            {
+                coasterMovement = comp;
+                break;
+            }
+        }
 
-    if (!isPaused)
-    {
-      pauseRideMethod?.Invoke(coasterMovement, null);
-      isPaused = true;
-    }
-    else
-    {
-      resumeRideMethod?.Invoke(coasterMovement, null);
-      isPaused = false;
-    }
-  }
+        if (coasterMovement == null)
+        {
+            Debug.LogError("CoasterTrackBridge: CoasterMovement component not found!");
+            return;
+        }
 
-  public void RestartRide()
-  {
-    if (!isRideMode || coasterMovement == null) return;
-    isPaused = false;
-    restartRideMethod?.Invoke(coasterMovement, null);
-  }
+        Type type = coasterMovement.GetType();
 
-  /// <summary>
-  /// Stops the ride, hides the cart, and returns to Build Mode so the player can edit the track.
-  /// </summary>
-  [ContextMenu("Return to Build Mode")]
-  public void ReturnToBuildMode()
-  {
-    if (coasterMovement != null && !isPaused)
-    {
-      pauseRideMethod?.Invoke(coasterMovement, null);
+        setTrackMethod = type.GetMethod("SetTrack", BindingFlags.Public | BindingFlags.Instance);
+        setTrackGapsMethod = type.GetMethod("SetTrackGaps", BindingFlags.Public | BindingFlags.Instance);
+        startRideMethod = type.GetMethod("StartRide", BindingFlags.Public | BindingFlags.Instance);
+        pauseRideMethod = type.GetMethod("PauseRide", BindingFlags.Public | BindingFlags.Instance);
+        resumeRideMethod = type.GetMethod("ResumeRide", BindingFlags.Public | BindingFlags.Instance);
+        restartRideMethod = type.GetMethod("RestartRide", BindingFlags.Public | BindingFlags.Instance);
+
+        if (setTrackMethod == null ||
+            setTrackGapsMethod == null ||
+            startRideMethod == null ||
+            pauseRideMethod == null ||
+            resumeRideMethod == null ||
+            restartRideMethod == null)
+        {
+            Debug.LogError("CoasterTrackBridge: One or more CoasterMovement methods could not be found!");
+            return;
+        }
+
+        Debug.Log("CoasterTrackBridge: Cart and all methods found successfully.");
     }
 
-    if (coasterCartObject != null)
+    [ContextMenu("Build & Start Coaster Ride")]
+    public void BuildAndStartRide()
     {
-      coasterCartObject.SetActive(false);
+        try
+        {
+            if (builder == null)
+            {
+                Debug.LogError("CoasterTrackBridge: Builder reference is missing!");
+                return;
+            }
+
+            if (!builder.HasValidTrack)
+            {
+                Debug.LogWarning("Place at least one track piece before starting!");
+                return;
+            }
+
+            Debug.Log("STEP 1: Finalizing track.");
+
+            SplineContainer generatedSpline =
+                builder.FinalizeTrackForRide(out List<float> gapDistances);
+
+            if (generatedSpline == null)
+            {
+                Debug.LogError("STEP 1 FAILED: Generated spline is null!");
+                return;
+            }
+
+            if (coasterMovement == null)
+                CacheCartMethods();
+
+            if (coasterMovement == null)
+            {
+                Debug.LogError("Cannot start ride: CoasterMovement is missing.");
+                return;
+            }
+
+            if (setTrackMethod == null ||
+                setTrackGapsMethod == null ||
+                startRideMethod == null)
+            {
+                Debug.LogError("Cannot start ride: Required methods are missing.");
+                return;
+            }
+
+            Debug.Log("STEP 2: Disabling build mode.");
+            builder.SetBuildModeActive(false);
+
+            Debug.Log("STEP 3: Activating cart.");
+            coasterCartObject.SetActive(true);
+
+            Debug.Log("STEP 4: Calling SetTrack.");
+            setTrackMethod.Invoke(
+                coasterMovement,
+                new object[] { generatedSpline }
+            );
+
+            Debug.Log("STEP 5: Calling SetTrackGaps.");
+            setTrackGapsMethod.Invoke(
+                coasterMovement,
+                new object[] { gapDistances }
+            );
+
+            Debug.Log("STEP 6: Calling StartRide.");
+            startRideMethod.Invoke(coasterMovement, null);
+
+            isRideMode = true;
+            isPaused = false;
+
+            Debug.Log("SUCCESS: Coaster ride started!");
+        }
+        catch (TargetInvocationException e)
+        {
+            isRideMode = false;
+
+            Debug.LogError("COASTER MOVEMENT METHOD FAILED!");
+
+            Exception actualError = e.InnerException ?? e;
+
+            Debug.LogError(actualError.ToString());
+
+            builder?.SetBuildModeActive(true);
+        }
+        catch (Exception e)
+        {
+            isRideMode = false;
+
+            Debug.LogError("COASTER BRIDGE FAILED:");
+            Debug.LogError(e.ToString());
+
+            builder?.SetBuildModeActive(true);
+        }
     }
 
-    isRideMode = false;
-    isPaused = false;
-    builder.SetBuildModeActive(true);
-    Debug.Log("CoasterTrackBridge: Returned to Build Mode.");
-  }
+    public void TogglePauseRide()
+    {
+        if (!isRideMode || coasterMovement == null)
+            return;
+
+        try
+        {
+            if (!isPaused)
+            {
+                pauseRideMethod?.Invoke(coasterMovement, null);
+                isPaused = true;
+            }
+            else
+            {
+                resumeRideMethod?.Invoke(coasterMovement, null);
+                isPaused = false;
+            }
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("Pause/Resume failed: " + (e.InnerException ?? e));
+        }
+    }
+
+    public void RestartRide()
+    {
+        if (!isRideMode || coasterMovement == null)
+            return;
+
+        try
+        {
+            isPaused = false;
+            restartRideMethod?.Invoke(coasterMovement, null);
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("Restart ride failed: " + (e.InnerException ?? e));
+        }
+    }
+
+    [ContextMenu("Return to Build Mode")]
+    public void ReturnToBuildMode()
+    {
+        try
+        {
+            if (coasterMovement != null && !isPaused)
+                pauseRideMethod?.Invoke(coasterMovement, null);
+
+            if (coasterCartObject != null)
+                coasterCartObject.SetActive(false);
+
+            isRideMode = false;
+            isPaused = false;
+
+            if (builder != null)
+                builder.SetBuildModeActive(true);
+
+            Debug.Log("Returned to Build Mode.");
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("Return to Build Mode failed: " + (e.InnerException ?? e));
+        }
+    }
 }

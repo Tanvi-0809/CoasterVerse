@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071525">
+  <title>CoasterVerse · Mixed Reality Workshop</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <main>
+    <section aria-labelledby="title">
+      <h1 id="title">CoasterVerse</h1>
+      <p>Mixed Reality Workshop</p>
+      <div class="controls">
+        <button id="vr" disabled>Enter VR</button>
+        <button id="ar" disabled>Enter MR</button>
+      </div>
+      <p id="status" role="status">Checking WebXR support…</p>
+      <p>Point and trigger to select a tool or place track. Use <strong>Enter Coaster Ride</strong> when the route is ready.</p>
+      <a href="./probe.html">WebXR diagnostics</a>
+    </section>
+  </main>
+  <script type="module" src="/src/workshop.js"></script>
+</body>
+</html>

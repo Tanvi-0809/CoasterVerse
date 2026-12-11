@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CoasterVerse WebXR Test</title>
+  <link rel="icon" href="data:,">
+</head>
+<body>
+  <main>
+    <section aria-labelledby="title">
+      <h1 id="title">CoasterVerse</h1>
+      <p>WebXR session test</p>
+      <div class="controls">
+        <button id="vr" disabled>Enter VR</button>
+        <button id="ar" disabled>Enter MR</button>
+        <button id="exit" disabled>Exit XR</button>
+      </div>
+      <p id="status" role="status">Checking your browser…</p>
+      <p>In XR, point at the teal cube and pull the trigger or pinch. The cube changes colour on selection.</p>
+      <pre id="telemetry" aria-label="Session diagnostics"></pre>
+    </section>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
